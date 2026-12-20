@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/achtergrond"
+    android:orientation="vertical">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:scrollbarStyle="outsideOverlay"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:focusableInTouchMode="true"
+            android:orientation="vertical">
+
+            <LinearLayout style="@style/Vlak">
+                <TextView style="@style/Kop" android:text="Nummers" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <EditText
+                        android:id="@+id/number"
+                        style="@style/Veld"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="0dp"
+                        android:layout_weight="1"
+                        android:autofillHints="phone"
+                        android:hint="Telefoonnummer"
+                        android:imeOptions="actionDone"
+                        android:inputType="phone" />
+                    <Button
+                        android:id="@+id/add"
+                        style="@style/Knop"
+                        android:layout_marginStart="8dp"
+                        android:text="Voeg toe" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/numbers"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/Vlak">
+                <TextView style="@style/Kop" android:labelFor="@+id/prefix" android:text="1. Voorvoegsel" />
+                <TextView style="@style/Uitleg" android:text="Komt voor elk nummer." />
+                <EditText
+                    android:id="@+id/prefix"
+                    style="@style/Veld"
+                    android:hint="Leeg"
+                    android:importantForAutofill="no"
+                    android:inputType="phone" />
+
+                <TextView style="@style/Kop" android:layout_marginTop="20dp" android:labelFor="@+id/suffix" android:text="2. Achtervoegsel" />
+                <TextView style="@style/Uitleg" android:text="Komt achter elk nummer. Een komma is 3 seconden pauze." />
+                <EditText
+                    android:id="@+id/suffix"
+                    style="@style/Veld"
+                    android:hint="Leeg"
+                    android:importantForAutofill="no"
+                    android:inputType="phone" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/Vlak">
+                <TextView style="@style/Kop" android:text="Mp3" />
+                <TextView android:id="@+id/audio" style="@style/Uitleg" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+                    <Button android:id="@+id/pick" style="@style/Knop" android:text="Kies mp3" />
+                    <Button android:id="@+id/listen" style="@style/Knop" android:layout_marginStart="8dp" android:text="Beluister" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout style="@style/Vlak">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        style="@style/Kop"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:text="3. Elke dag bellen om" />
+                    <Button android:id="@+id/time" style="@style/Knop" />
+                    <Switch
+                        android:id="@+id/timer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="12dp"
+                        android:contentDescription="Timer aan of uit" />
+                </LinearLayout>
+                <TextView android:id="@+id/next" style="@style/Uitleg" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/log_panel" style="@style/Vlak">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView style="@style/Kop" android:layout_width="0dp" android:layout_weight="1" android:text="Gebeld" />
+                    <Button android:id="@+id/clear" style="@style/Knop" android:text="Wis" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/log"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Altijd zichtbaar: hoe het staat, en de startknop. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/vlak"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="12dp">
+        <TextView android:id="@+id/status" style="@style/Uitleg" android:textColor="@color/tekst" android:textSize="16sp" />
+        <TextView android:id="@+id/problem" style="@style/Uitleg" android:textColor="@color/rood" />
+        <TextView android:id="@+id/hint" style="@style/Uitleg" android:textColor="@color/geel" />
+        <Button
+            android:id="@+id/start"
+            style="@style/Knop"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="10dp"
+            android:textColor="@color/achtergrond"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

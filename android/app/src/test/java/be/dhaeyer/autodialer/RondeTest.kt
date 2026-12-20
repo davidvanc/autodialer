@@ -1,0 +1,214 @@
+package be.dhaeyer.autodialer
+
+import android.app.AlarmManager
+import android.app.AppOpsManager
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Process
+import android.telecom.TelecomManager
+import android.telephony.TelephonyManager
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Switch
+import android.widget.TextView
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
+
+/** Scherm, dienst en het echte Rust-deel samen, met een nagebootste telefoon. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "nl-rBE-w411dp-h914dp-xxhdpi")
+class RondeTest {
+
+    private val app: Application = RuntimeEnvironment.getApplication()
+    private val telecom = app.getSystemService(TelecomManager::class.java)
+    private val telephony = app.getSystemService(TelephonyManager::class.java)
+    private var service: ServiceController<DialService>? = null
+
+    @Before
+    fun klaarzetten() {
+        shadowOf(app).grantPermissions(*DialService.PERMISSIONS.toTypedArray())
+        val file = Core.audioFile(app).apply { writeText("mp3") }
+        ShadowMediaPlayer.addMediaInfo(
+            DataSource.toDataSource(file.path), ShadowMediaPlayer.MediaInfo(12_000, 0),
+        )
+        seesAnswer(false)
+        Core.send(app, "set_prefix", "value" to "0032")
+        Core.send(app, "set_suffix", "value" to "7")
+        Core.send(app, "set_audio", "name" to "boodschap.mp3", "seconds" to 12)
+    }
+
+    @After
+    fun opruimen() {
+        service?.destroy()
+        Core.listener = null
+    }
+
+    /** Het recht dat op een echte gsm via adb gegeven wordt. */
+    private fun seesAnswer(yes: Boolean) {
+        shadowOf(app.getSystemService(AppOpsManager::class.java)).setMode(
+            "android:manage_ongoing_calls", Process.myUid(), app.packageName,
+            if (yes) AppOpsManager.MODE_ALLOWED else AppOpsManager.MODE_DEFAULT,
+        )
+    }
+
+    private fun line(state: Int) {
+        shadowOf(telephony).setCallState(state)
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun seconds(count: Long) = ShadowLooper.idleMainLooper(count, TimeUnit.SECONDS)
+
+    /** Voert de dienst uit die de app aan Android gevraagd heeft. */
+    private fun runService() {
+        val intent = shadowOf(app).nextStartedService
+        assertNotNull("de dienst is niet gestart", intent)
+        service = Robolectric.buildService(DialService::class.java, intent).create().startCommand(0, 1)
+    }
+
+    private fun state() = Core.send(app, "state").state
+
+    private fun calls() = shadowOf(telecom).allOutgoingCalls.map { it.address.schemeSpecificPart }
+
+    @Test
+    fun startknop_belt_speelt_hangt_op_en_wist() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        activity.findViewById<EditText>(R.id.number).setText("485 11 11 11")
+        activity.findViewById<View>(R.id.add).performClick()
+        activity.findViewById<EditText>(R.id.number).setText("485222222")
+        // Zonder "Voeg toe": Start neemt het laatste nummer mee.
+        activity.findViewById<View>(R.id.start).performClick()
+        runService()
+
+        assertEquals(listOf("00324851111117"), calls())
+        line(TelephonyManager.CALL_STATE_OFFHOOK)
+        assertEquals("Stop", activity.findViewById<Button>(R.id.start).text)
+        seconds(21) // zonder zicht op opnemen: na 20 seconden
+        assertTrue(state().getString("status"), state().getString("status").startsWith("Speelt de mp3"))
+        seconds(13)
+        assertEquals("Hangt op", state().getString("status"))
+        line(TelephonyManager.CALL_STATE_IDLE)
+        seconds(1)
+        assertEquals("het eerste nummer is weg", 1, activity.findViewById<LinearLayout>(R.id.numbers).childCount)
+
+        seconds(5)
+        assertEquals(listOf("00324851111117", "00324852222227"), calls())
+        line(TelephonyManager.CALL_STATE_OFFHOOK)
+        line(TelephonyManager.CALL_STATE_IDLE)
+        seconds(1)
+        assertEquals(0, activity.findViewById<LinearLayout>(R.id.numbers).childCount)
+        assertEquals(2, activity.findViewById<LinearLayout>(R.id.log).childCount)
+        assertEquals("Start", activity.findViewById<Button>(R.id.start).text)
+        assertTrue("de dienst stopt zichzelf", shadowOf(service!!.get()).isStoppedBySelf)
+    }
+
+    @Test
+    fun met_zicht_op_opnemen_start_de_mp3_pas_dan() {
+        seesAnswer(true)
+        Core.send(app, "add_numbers", "text" to "485111111")
+        DialService.start(app, scheduled = false)
+        runService()
+        line(TelephonyManager.CALL_STATE_OFFHOOK)
+        seconds(30)
+        assertTrue("rinkelt nog", state().getString("status").startsWith("Belt"))
+        service!!.get().event("answered") // wat CallWatch meldt
+        seconds(2)
+        assertTrue(state().getString("status").startsWith("Speelt de mp3"))
+        seconds(13)
+        line(TelephonyManager.CALL_STATE_IDLE)
+        seconds(1)
+        assertEquals(0, state().getJSONArray("numbers").length())
+        val result = state().getJSONArray("log").getJSONObject(0).getString("result")
+        assertEquals("Mp3 volledig afgespeeld", result)
+    }
+
+    @Test
+    fun niet_opgenomen_hangt_op_na_45_seconden() {
+        seesAnswer(true)
+        Core.send(app, "add_numbers", "text" to "485111111")
+        DialService.start(app, scheduled = false)
+        runService()
+        line(TelephonyManager.CALL_STATE_OFFHOOK)
+        seconds(46)
+        assertEquals("Hangt op", state().getString("status"))
+    }
+
+    @Test
+    fun timer_zet_een_wekker_en_belt() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val alarms = shadowOf(app.getSystemService(Context.ALARM_SERVICE) as AlarmManager)
+        assertNull("standaard uitgeschakeld", alarms.peekNextScheduledAlarm())
+        assertEquals("Uitgeschakeld", activity.findViewById<TextView>(R.id.next).text)
+
+        activity.findViewById<Switch>(R.id.timer).isChecked = true
+        val alarm = alarms.peekNextScheduledAlarm()
+        assertEquals(state().getLong("next_run") * 1000, alarm!!.triggerAtMs)
+
+        Core.send(app, "add_numbers", "text" to "485111111")
+        AlarmReceiver().onReceive(app, Intent())
+        runService()
+        assertEquals(listOf("00324851111117"), calls())
+
+        activity.findViewById<Switch>(R.id.timer).isChecked = false
+        assertNull("uitgeschakeld", alarms.peekNextScheduledAlarm())
+    }
+
+    @Test
+    fun zonder_toestemming_blijft_het_nummer_staan() {
+        shadowOf(app).denyPermissions(*DialService.PERMISSIONS.toTypedArray())
+        Core.send(app, "add_numbers", "text" to "485111111")
+        DialService.start(app, scheduled = true)
+        runService()
+        assertEquals(emptyList<String>(), calls())
+        assertEquals(1, state().getJSONArray("numbers").length())
+        assertTrue(state().text("problem")!!.contains("toestemming"))
+    }
+
+    @Test
+    fun schermen() {
+        val folder = System.getProperty("schermen").orEmpty()
+        if (folder.isEmpty()) return
+        seesAnswer(true)
+        Core.send(app, "add_numbers", "text" to "485111111\n485222222\n485333333")
+        Core.send(app, "set_timer", "on" to true, "hour" to 14, "minute" to 0)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        photo(controller.get(), File(folder, "1-klaar.png"))
+        controller.get().findViewById<View>(R.id.start).performClick()
+        runService()
+        line(TelephonyManager.CALL_STATE_OFFHOOK)
+        line(TelephonyManager.CALL_STATE_IDLE)
+        seconds(6)
+        photo(controller.get(), File(folder, "2-bezig.png"))
+    }
+
+    private fun photo(activity: MainActivity, file: File) {
+        ShadowLooper.idleMainLooper()
+        val view = activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        file.parentFile?.mkdirs()
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}

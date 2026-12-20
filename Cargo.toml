@@ -1,0 +1,23 @@
+[package]
+name = "autodialer"
+version = "0.1.0"
+edition = "2021"
+description = "Belt een lijst nummers één keer, speelt een mp3 af en hangt op. Op de knop of elke dag op een vast uur."
+publish = false
+
+[lib]
+# cdylib voor Android (libautodialer.so), rlib voor de tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+chrono = "0.4"
+jni = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+chrono-tz = "0.10"
+
+[profile.release]
+strip = true
+lto = "thin"
