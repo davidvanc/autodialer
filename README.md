@@ -1,28 +1,33 @@
 # Autodialer
 
-Android-app die een lijst telefoonnummers één keer belt, een mp3 afspeelt, ophangt en het
-nummer uit de lijst haalt. Op de startknop, of elke dag op een vast uur.
+Android-app die een vast nummer belt, na het opnemen een telefoonnummer en een code intoetst,
+een mp3 afspeelt en ophangt. Dat doet ze één keer voor elk telefoonnummer in de lijst, op de
+startknop of elke dag op een vast uur.
 
 | Instelling | Wat |
 |---|---|
-| 1. Voorvoegsel | Komt voor elk nummer, bijvoorbeeld `0032` of `#31#`. |
-| 2. Achtervoegsel | Komt achter elk nummer. Een komma is 3 seconden pauze: `,,12#` toetst na het opnemen 12# in. |
+| 1. Bel dit nummer | Het nummer dat altijd gebeld wordt. |
+| 2. Code | Wordt na het telefoonnummer ingetoetst. |
 | 3. Timer | Elke dag om bijvoorbeeld 14:00, of uitgeschakeld. |
-
-Er wordt dus gebeld: voorvoegsel + nummer + achtervoegsel.
 
 ## Wat er precies gebeurt
 
-1. De app belt het eerste nummer, via de gewone simkaart en met de luidspreker aan.
-2. Er wordt opgenomen: na 1 seconde start de mp3.
-3. De mp3 is gedaan: de app hangt op, haalt het nummer weg en noteert het resultaat in "Gebeld".
-4. Na 4 seconden volgt het volgende nummer.
+1. De app belt het nummer van instelling 1, via de gewone simkaart en met de luidspreker aan.
+2. Er wordt opgenomen: 3 seconden later toetst ze het telefoonnummer in, en nog eens 3
+   seconden later de code.
+3. Daarna start de mp3.
+4. De mp3 is gedaan: de app hangt op, haalt het telefoonnummer uit de lijst en noteert het
+   resultaat in "Gebeld".
+5. Na 4 seconden volgt het volgende telefoonnummer.
+
+Een komma is 3 seconden wachten. Vraagt de andere kant om een hekje na het telefoonnummer, zet
+dat dan vooraan in de code: `#1234#`. Moet er voor de mp3 langer gewacht worden: `1234#,,`.
 
 - Elk nummer wordt één keer gebeld, ook als er niet opgenomen wordt (ophangen na 45 seconden)
   of als het in gesprek is. In "Gebeld" zet "Opnieuw" het terug in de lijst.
 - Kon de gsm helemaal niet bellen, dan blijven de nummers staan.
 - Stop voor het opnemen laat het nummer staan, Stop tijdens het gesprek niet.
-- Noodnummers worden geweigerd.
+- Noodnummers worden geweigerd, bij instelling 1 en in de lijst.
 
 ## Beperkingen
 
@@ -32,9 +37,10 @@ Er wordt dus gebeld: voorvoegsel + nummer + achtervoegsel.
   toestel.
 - **Zien wanneer er opgenomen wordt** vraagt het recht `MANAGE_ONGOING_CALLS`. De app kan dat
   niet zelf vragen; `bouw.ps1 -Installeer` geeft het via adb. Zonder dat recht start de mp3
-  20 seconden na het bellen.
-- **Nog niet op een echte gsm getest** (20-12-2026): het recht via adb, en hoe goed de andere
-  kant de mp3 hoort.
+  na een vaste tijd: 20 seconden plus het intoetsen. Het intoetsen zelf wacht altijd op het
+  opnemen, want dat doet Android.
+- **Nog niet op een echte gsm getest** (20-12-2026): het recht via adb, het intoetsen, en hoe
+  goed de andere kant de mp3 hoort.
 - Voor reclame met een belautomaat is in België vooraf toestemming van de ontvanger nodig
   (Wetboek van economisch recht, art. VI.110).
 

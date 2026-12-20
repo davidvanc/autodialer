@@ -55,8 +55,8 @@ class RondeTest {
             DataSource.toDataSource(file.path), ShadowMediaPlayer.MediaInfo(12_000, 0),
         )
         seesAnswer(false)
-        Core.send(app, "set_prefix", "value" to "0032")
-        Core.send(app, "set_suffix", "value" to "7")
+        Core.send(app, "set_access", "value" to "080012345")
+        Core.send(app, "set_code", "value" to "1234#")
         Core.send(app, "set_audio", "name" to "boodschap.mp3", "seconds" to 12)
     }
 
@@ -102,10 +102,10 @@ class RondeTest {
         activity.findViewById<View>(R.id.start).performClick()
         runService()
 
-        assertEquals(listOf("00324851111117"), calls())
+        assertEquals(listOf("080012345,485111111,1234#"), calls())
         line(TelephonyManager.CALL_STATE_OFFHOOK)
         assertEquals("Stop", activity.findViewById<Button>(R.id.start).text)
-        seconds(21) // zonder zicht op opnemen: na 20 seconden
+        seconds(33) // zonder zicht op opnemen: 20 seconden, plus het intoetsen
         assertTrue(state().getString("status"), state().getString("status").startsWith("Speelt de mp3"))
         seconds(13)
         assertEquals("Hangt op", state().getString("status"))
@@ -114,7 +114,7 @@ class RondeTest {
         assertEquals("het eerste nummer is weg", 1, activity.findViewById<LinearLayout>(R.id.numbers).childCount)
 
         seconds(5)
-        assertEquals(listOf("00324851111117", "00324852222227"), calls())
+        assertEquals(listOf("080012345,485111111,1234#", "080012345,485222222,1234#"), calls())
         line(TelephonyManager.CALL_STATE_OFFHOOK)
         line(TelephonyManager.CALL_STATE_IDLE)
         seconds(1)
@@ -135,7 +135,9 @@ class RondeTest {
         assertTrue("rinkelt nog", state().getString("status").startsWith("Belt"))
         service!!.get().event("answered") // wat CallWatch meldt
         seconds(2)
-        assertTrue(state().getString("status").startsWith("Speelt de mp3"))
+        assertTrue(state().getString("status"), state().getString("status").startsWith("Opgenomen, toetst 485111111"))
+        seconds(11)
+        assertTrue(state().getString("status"), state().getString("status").startsWith("Speelt de mp3"))
         seconds(13)
         line(TelephonyManager.CALL_STATE_IDLE)
         seconds(1)
@@ -169,7 +171,7 @@ class RondeTest {
         Core.send(app, "add_numbers", "text" to "485111111")
         AlarmReceiver().onReceive(app, Intent())
         runService()
-        assertEquals(listOf("00324851111117"), calls())
+        assertEquals(listOf("080012345,485111111,1234#"), calls())
 
         activity.findViewById<Switch>(R.id.timer).isChecked = false
         assertNull("uitgeschakeld", alarms.peekNextScheduledAlarm())

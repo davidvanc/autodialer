@@ -56,19 +56,19 @@
             </LinearLayout>
 
             <LinearLayout style="@style/Vlak">
-                <TextView style="@style/Kop" android:labelFor="@+id/prefix" android:text="1. Voorvoegsel" />
-                <TextView style="@style/Uitleg" android:text="Komt voor elk nummer." />
+                <TextView style="@style/Kop" android:labelFor="@+id/access" android:text="1. Bel dit nummer" />
+                <TextView style="@style/Uitleg" android:text="Zodra er opgenomen wordt, toetst de app het telefoonnummer uit de lijst in." />
                 <EditText
-                    android:id="@+id/prefix"
+                    android:id="@+id/access"
                     style="@style/Veld"
                     android:hint="Leeg"
                     android:importantForAutofill="no"
                     android:inputType="phone" />
 
-                <TextView style="@style/Kop" android:layout_marginTop="20dp" android:labelFor="@+id/suffix" android:text="2. Achtervoegsel" />
-                <TextView style="@style/Uitleg" android:text="Komt achter elk nummer. Een komma is 3 seconden pauze." />
+                <TextView style="@style/Kop" android:layout_marginTop="20dp" android:labelFor="@+id/code" android:text="2. Code" />
+                <TextView style="@style/Uitleg" android:text="Wordt na het telefoonnummer ingetoetst. Een komma is 3 seconden wachten." />
                 <EditText
-                    android:id="@+id/suffix"
+                    android:id="@+id/code"
                     style="@style/Veld"
                     android:hint="Leeg"
                     android:importantForAutofill="no"

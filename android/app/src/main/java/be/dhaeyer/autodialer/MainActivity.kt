@@ -48,8 +48,8 @@ class MainActivity : Activity() {
         }
 
         val state = Core.send(this, "state").state
-        affix(R.id.prefix, "set_prefix", state.getString("prefix"))
-        affix(R.id.suffix, "set_suffix", state.getString("suffix"))
+        setting(R.id.access, "set_access", state.getString("access"))
+        setting(R.id.code, "set_code", state.getString("code"))
 
         findViewById<View>(R.id.add).setOnClickListener { addNumber() }
         number.setOnEditorActionListener { _, action, _ ->
@@ -82,8 +82,8 @@ class MainActivity : Activity() {
         return error
     }
 
-    /** Een voor- of achtervoegsel bewaart zichzelf bij elke toets. */
-    private fun affix(id: Int, op: String, value: String) {
+    /** Instelling 1 en 2 bewaren zichzelf bij elke toets. */
+    private fun setting(id: Int, op: String, value: String) {
         val field = findViewById<EditText>(id)
         field.setText(value)
         field.addTextChangedListener(object : TextWatcher {
@@ -233,21 +233,13 @@ class MainActivity : Activity() {
     private fun show(state: JSONObject) {
         showing = true
         val running = state.getBoolean("running")
-        val affixed = state.getString("prefix").isNotEmpty() || state.getString("suffix").isNotEmpty()
 
         fill(R.id.numbers, state.getJSONArray("numbers").objects()) { row, entry ->
-            val error = entry.text("error")
             val calling = entry.getBoolean("calling")
             row.title.text = entry.getString("number")
-            row.detail.text = when {
-                error != null -> error
-                calling -> "Wordt nu gebeld"
-                else -> "Belt ${entry.getString("dial")}"
-            }
-            row.detail.setTextColor(
-                getColor(if (error != null) R.color.rood else if (calling) R.color.groen else R.color.zacht),
-            )
-            row.detail.visible = affixed || calling || error != null
+            row.detail.text = "Nu bezig"
+            row.detail.setTextColor(getColor(R.color.groen))
+            row.detail.visible = calling
             row.action.text = "Wis"
             row.action.visible = !calling
             row.action.setOnClickListener { send("remove_number", "id" to entry.getLong("id")) }
@@ -283,7 +275,7 @@ class MainActivity : Activity() {
         text(
             R.id.hint,
             if (CallWatch.allowed(this)) "" else
-                "De app ziet nog niet wanneer er opgenomen wordt. De mp3 start nu 20 seconden na het bellen.",
+                "De app ziet nog niet wanneer er opgenomen wordt. De mp3 start nu na een vaste tijd.",
         )
         findViewById<Button>(R.id.start).apply {
             text = if (running) "Stop" else "Start"

@@ -1,6 +1,6 @@
 //! Autodialer: de kern, zonder Android.
 //!
-//! - `number`   maakt van voorvoegsel + nummer + achtervoegsel wat er gebeld wordt.
+//! - `number`   maakt van instelling 1, het nummer en de code één oproep.
 //! - `schedule` rekent uit wanneer de timer de volgende keer afgaat.
 //! - `store`    bewaart alles als JSON.
 //! - `app`      is het verloop: bellen, wachten op opnemen, mp3, ophangen, nummer wissen.

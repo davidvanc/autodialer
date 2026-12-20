@@ -1,4 +1,5 @@
-//! Het verloop: elk nummer één keer bellen, mp3 spelen, ophangen, nummer wissen.
+//! Het verloop, één keer per nummer: instelling 1 bellen, wachten op opnemen, nummer en
+//! code intoetsen, mp3 spelen, ophangen, nummer wissen.
 //!
 //! Kotlin stuurt een [`Command`] en krijgt een [`Reply`]: de toestand voor het scherm en
 //! de [`Action`]s die nu uitgevoerd moeten worden.
@@ -15,10 +16,11 @@ use crate::{number, schedule};
 const PLACE_SECONDS: u64 = 15;
 /// Zolang rinkelt het voor we opgeven. Langer neemt meestal de voicemail op.
 const RING_SECONDS: u64 = 45;
-/// Ziet de app niet wanneer er opgenomen wordt, dan begint de mp3 na zoveel seconden.
+/// Ziet de app niet wanneer er opgenomen wordt, dan rekent ze op zoveel seconden. Het
+/// intoetsen zelf wacht altijd op het opnemen: dat doet Android.
 pub const BLIND_SECONDS: u64 = 20;
-/// Even stil tussen opnemen en de mp3: mensen zeggen eerst "hallo".
-const HELLO_SECONDS: u64 = 1;
+/// Even stil tussen de laatste toets en de mp3.
+const QUIET_SECONDS: u64 = 1;
 /// Zolang mag ophangen duren.
 const HANG_UP_SECONDS: u64 = 10;
 /// Rust tussen twee oproepen.
@@ -31,8 +33,8 @@ const AUDIO_MARGIN_SECONDS: u64 = 10;
 pub enum Command {
     /// Enkel de toestand opvragen.
     State,
-    SetPrefix { value: String },
-    SetSuffix { value: String },
+    SetAccess { value: String },
+    SetCode { value: String },
     SetAudio { name: String, seconds: u64 },
     SetTimer { on: bool, hour: u32, minute: u32 },
     AddNumbers { text: String },
@@ -71,14 +73,14 @@ pub enum Action {
 pub struct Reply {
     pub state: State,
     pub actions: Vec<Action>,
-    /// Waarom de vraag zelf niet kon, bijvoorbeeld een letter in het voorvoegsel.
+    /// Waarom de vraag zelf niet kon, bijvoorbeeld een letter in de code.
     pub error: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct State {
-    pub prefix: String,
-    pub suffix: String,
+    pub access: String,
+    pub code: String,
     pub audio: Option<Audio>,
     pub timer: Timer,
     pub numbers: Vec<Row>,
@@ -95,9 +97,6 @@ pub struct State {
 pub struct Row {
     pub id: u64,
     pub number: String,
-    /// Zo wordt het gebeld, met voor- en achtervoegsel.
-    pub dial: String,
-    pub error: Option<String>,
     pub calling: bool,
 }
 
@@ -105,8 +104,8 @@ pub struct Row {
 enum Phase {
     Placing,
     Ringing,
-    /// Opgenomen; de tonen van het achtervoegsel lopen nog.
-    Greeting,
+    /// Opgenomen; Android toetst het nummer en de code in.
+    Keying,
     Playing,
     /// Het resultaat komt in "Gebeld" zodra de lijn vrij is.
     HangingUp { result: String, keep: bool },
@@ -170,8 +169,8 @@ impl App {
     fn apply(&mut self, command: Command, now: DateTime<Local>, actions: &mut Vec<Action>) -> Result<(), String> {
         match command {
             Command::State => {}
-            Command::SetPrefix { value } => self.data.prefix = number::clean_affix(&value)?,
-            Command::SetSuffix { value } => self.data.suffix = number::clean_affix(&value)?,
+            Command::SetAccess { value } => self.data.access = number::clean_access(&value)?,
+            Command::SetCode { value } => self.data.code = number::clean_code(&value)?,
             Command::SetAudio { name, seconds } => {
                 self.data.audio = Some(Audio { name, seconds });
                 self.problem = None;
@@ -190,7 +189,7 @@ impl App {
                 self.data.numbers.retain(|entry| entry.id != id);
             }
             Command::ClearLog => self.data.log.clear(),
-            Command::Start { scheduled, sees_answer } => self.start(scheduled, sees_answer, now, actions),
+            Command::Start { scheduled, sees_answer } => self.start(scheduled, sees_answer, actions),
             Command::Stop => self.stop(actions),
             Command::OffHook => self.off_hook(actions),
             Command::Answered => self.answered(actions),
@@ -214,13 +213,11 @@ impl App {
     // --- De lijst -------------------------------------------------------------------
 
     fn add_numbers(&mut self, text: &str) -> Result<(), String> {
-        let (good, mut bad) = number::split(text);
+        let (good, bad) = number::split(text);
         let mut double = 0;
         for number in good {
             if self.data.numbers.iter().any(|entry| entry.number == number) {
                 double += 1;
-            } else if let Err(error) = number::compose(&self.data.prefix, &number, &self.data.suffix) {
-                bad.push(error);
             } else {
                 self.data.last_id += 1;
                 self.data.numbers.push(Entry { id: self.data.last_id, number, dialed: false });
@@ -258,7 +255,7 @@ impl App {
         }
     }
 
-    fn start(&mut self, scheduled: bool, sees_answer: bool, now: DateTime<Local>, actions: &mut Vec<Action>) {
+    fn start(&mut self, scheduled: bool, sees_answer: bool, actions: &mut Vec<Action>) {
         if self.run.is_some() {
             return;
         }
@@ -279,28 +276,28 @@ impl App {
             sees_answer,
             stopping: false,
         });
-        self.call_next(now, actions);
+        self.call_next(actions);
     }
 
-    fn call_next(&mut self, now: DateTime<Local>, actions: &mut Vec<Action>) {
-        while let Some(entry) = self.data.numbers.first().cloned() {
-            match number::compose(&self.data.prefix, &entry.number, &self.data.suffix) {
-                Ok(dial) => {
-                    if let Some(run) = &mut self.run {
-                        run.entry = Some(entry);
-                        run.dial = dial.clone();
-                    }
-                    self.enter(Phase::Placing, PLACE_SECONDS, actions);
-                    return actions.push(Action::Call { number: dial });
-                }
-                // Kan enkel als het voor- of achtervoegsel daarna gewijzigd is.
-                Err(error) => {
-                    self.data.numbers.remove(0);
-                    self.data.log(now.timestamp(), entry.number, format!("Niet gebeld: {error}"));
-                }
-            }
+    fn call_next(&mut self, actions: &mut Vec<Action>) {
+        if let Err(error) = number::check_access(&self.data.access) {
+            return self.abort(error, actions);
         }
-        self.finish(actions);
+        let Some(entry) = self.data.numbers.first().cloned() else {
+            return self.finish(actions);
+        };
+        let dial = number::dial(&self.data.access, &entry.number, &self.data.code);
+        if let Some(run) = &mut self.run {
+            run.entry = Some(entry);
+            run.dial = dial.clone();
+        }
+        self.enter(Phase::Placing, PLACE_SECONDS, actions);
+        actions.push(Action::Call { number: dial });
+    }
+
+    /// Zolang duurt het van opnemen tot de mp3 mag beginnen.
+    fn keying_seconds(&self) -> u64 {
+        self.run.as_ref().map_or(0, |run| number::tone_seconds(&run.dial)) + QUIET_SECONDS
     }
 
     fn off_hook(&mut self, actions: &mut Vec<Action>) {
@@ -313,7 +310,8 @@ impl App {
             }
         }
         let sees_answer = self.run.as_ref().is_some_and(|run| run.sees_answer);
-        self.enter(Phase::Ringing, if sees_answer { RING_SECONDS } else { BLIND_SECONDS }, actions);
+        let seconds = if sees_answer { RING_SECONDS } else { BLIND_SECONDS + self.keying_seconds() };
+        self.enter(Phase::Ringing, seconds, actions);
     }
 
     fn answered(&mut self, actions: &mut Vec<Action>) {
@@ -323,8 +321,7 @@ impl App {
         if self.phase() != Some(&Phase::Ringing) {
             return;
         }
-        let tones = self.run.as_ref().map_or(0, |run| number::post_dial_seconds(&run.dial));
-        self.enter(Phase::Greeting, tones + HELLO_SECONDS, actions);
+        self.enter(Phase::Keying, self.keying_seconds(), actions);
     }
 
     fn play(&mut self, actions: &mut Vec<Action>) {
@@ -350,7 +347,7 @@ impl App {
                 };
                 (result.into(), false)
             }
-            Some(Phase::Greeting) => ("Opgenomen, maar opgehangen voor de mp3".into(), false),
+            Some(Phase::Keying) => ("Opgehangen tijdens het intoetsen".into(), false),
             Some(Phase::Playing) => ("Opgehangen tijdens de mp3".into(), false),
             Some(Phase::Placing | Phase::Pausing) | None => return,
         };
@@ -384,7 +381,7 @@ impl App {
         match run.phase.clone() {
             Phase::Placing => self.abort("Android heeft de oproep niet gestart.".into(), actions),
             Phase::Ringing if run.sees_answer => self.hang_up("Niet opgenomen", false, actions),
-            Phase::Ringing | Phase::Greeting => self.play(actions),
+            Phase::Ringing | Phase::Keying => self.play(actions),
             Phase::Playing => self.hang_up("Mp3 afgespeeld", false, actions),
             Phase::HangingUp { result, keep } => {
                 // Nooit verder bellen terwijl er misschien nog een lijn openstaat.
@@ -392,7 +389,7 @@ impl App {
                 self.problem = Some("Ophangen lukte niet. Kijk na of het gesprek nog loopt.".into());
                 self.finish(actions);
             }
-            Phase::Pausing => self.call_next(now, actions),
+            Phase::Pausing => self.call_next(actions),
         }
     }
 
@@ -403,7 +400,7 @@ impl App {
             Some(Phase::Pausing) => self.finish(actions),
             // Nog niet opgenomen: het nummer blijft staan voor een volgende keer.
             Some(Phase::Placing | Phase::Ringing) => self.hang_up("Gestopt voor er opgenomen werd", true, actions),
-            Some(Phase::Greeting | Phase::Playing) => self.hang_up("Gestopt tijdens het gesprek", false, actions),
+            Some(Phase::Keying | Phase::Playing) => self.hang_up("Gestopt tijdens het gesprek", false, actions),
         }
     }
 
@@ -432,30 +429,29 @@ impl App {
                 n => format!("{n} nummers klaar"),
             };
         };
+        let number = run.entry.as_ref().map_or("", |entry| entry.number.as_str());
         match run.phase {
-            Phase::Placing | Phase::Ringing => format!("Belt {}", run.dial),
-            Phase::Greeting => "Opgenomen".into(),
-            Phase::Playing => format!("Speelt de mp3 voor {}", run.dial),
+            Phase::Placing | Phase::Ringing => format!("Belt {} voor {number}", self.data.access),
+            Phase::Keying => format!("Opgenomen, toetst {number} en de code in"),
+            Phase::Playing => format!("Speelt de mp3 voor {number}"),
             Phase::HangingUp { .. } => "Hangt op".into(),
             Phase::Pausing => "Volgende nummer".into(),
         }
     }
 
     fn reply(&self, now: DateTime<Local>, actions: Vec<Action>, error: Option<String>) -> Reply {
-        let Data { prefix, suffix, audio, timer, numbers, log, .. } = &self.data;
+        let Data { access, code, audio, timer, numbers, log, .. } = &self.data;
         let calling = self.calling();
-        let rows = numbers.iter().map(|entry| {
-            let (dial, error) = match number::compose(prefix, &entry.number, suffix) {
-                Ok(dial) => (dial, None),
-                Err(error) => (format!("{prefix}{}{suffix}", entry.number), Some(error)),
-            };
-            Row { id: entry.id, number: entry.number.clone(), dial, error, calling: calling == Some(entry.id) }
+        let rows = numbers.iter().map(|entry| Row {
+            id: entry.id,
+            number: entry.number.clone(),
+            calling: calling == Some(entry.id),
         });
         let next = timer.on.then(|| schedule::next(timer.hour, timer.minute, &now)).flatten();
         Reply {
             state: State {
-                prefix: prefix.clone(),
-                suffix: suffix.clone(),
+                access: access.clone(),
+                code: code.clone(),
                 audio: audio.clone(),
                 timer: *timer,
                 numbers: rows.collect(),

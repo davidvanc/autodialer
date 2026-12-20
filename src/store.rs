@@ -11,8 +11,10 @@ const LOG_LENGTH: usize = 200;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Data {
-    pub prefix: String,
-    pub suffix: String,
+    /// Instelling 1: het nummer dat gebeld wordt.
+    pub access: String,
+    /// Instelling 2: de code die na het telefoonnummer ingetoetst wordt.
+    pub code: String,
     pub audio: Option<Audio>,
     pub timer: Timer,
     pub numbers: Vec<Entry>,

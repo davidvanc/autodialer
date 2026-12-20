@@ -20,8 +20,8 @@ fn file() -> PathBuf {
 impl Bench {
     fn new(numbers: &str) -> Self {
         let mut bench = Bench { app: App::open(file(), Local::now()), waiting: None };
-        bench.send(Command::SetPrefix { value: "0032".into() });
-        bench.send(Command::SetSuffix { value: "7".into() });
+        bench.send(Command::SetAccess { value: "080012345".into() });
+        bench.send(Command::SetCode { value: "1234#".into() });
         bench.send(Command::SetAudio { name: "boodschap.mp3".into(), seconds: 30 });
         bench.send(Command::AddNumbers { text: numbers.into() });
         bench
@@ -70,8 +70,8 @@ fn call(number: &str) -> Vec<Action> {
 #[test]
 fn hele_ronde_met_twee_nummers() {
     let mut bench = Bench::new("485111111\n485222222");
-    assert_eq!(bench.start(), call("00324851111117"));
-    for next in [call("00324852222227"), vec![]] {
+    assert_eq!(bench.start(), call("080012345,485111111,1234#"));
+    for next in [call("080012345,485222222,1234#"), vec![]] {
         bench.send(Command::OffHook);
         assert_eq!(bench.waiting.unwrap().0, RING_SECONDS);
         assert_eq!(bench.send(Command::Answered), []);
@@ -117,18 +117,41 @@ fn zonder_zicht_op_opnemen_speelt_de_mp3_na_een_vaste_tijd() {
     let mut bench = Bench::new("485111111");
     bench.send(Command::Start { scheduled: true, sees_answer: false });
     bench.send(Command::OffHook);
-    assert_eq!(bench.waiting.unwrap().0, BLIND_SECONDS);
+    assert_eq!(bench.waiting.unwrap().0, BLIND_SECONDS + 11 + QUIET_SECONDS);
     assert_eq!(bench.elapse(), [Action::Play]);
 }
 
 #[test]
-fn mp3_wacht_op_de_tonen_van_het_achtervoegsel() {
+fn mp3_wacht_tot_nummer_en_code_ingetoetst_zijn() {
     let mut bench = Bench::new("485111111");
-    bench.send(Command::SetSuffix { value: ",,12#".into() });
-    assert_eq!(bench.start(), call("0032485111111,,12#"));
+    bench.start();
+    bench.send(Command::OffHook);
+    assert_eq!(bench.state().status, "Belt 080012345 voor 485111111");
+    assert_eq!(bench.send(Command::Answered), [], "nog geen mp3");
+    // Twee pauzes van 3 s en 14 toetsen.
+    assert_eq!(bench.waiting.unwrap().0, 11 + QUIET_SECONDS);
+    assert_eq!(bench.elapse(), [Action::Play]);
+}
+
+#[test]
+fn verkeerde_code_dan_hangt_de_andere_kant_op() {
+    let mut bench = Bench::new("485111111");
+    bench.start();
     bench.send(Command::OffHook);
     bench.send(Command::Answered);
-    assert_eq!(bench.waiting.unwrap().0, 8 + HELLO_SECONDS);
+    assert_eq!(bench.ended("remote"), [Action::Finish]);
+    assert_eq!(bench.results()[0].1, "Opgehangen tijdens het intoetsen");
+}
+
+#[test]
+fn zonder_nummer_bij_1_wordt_er_niet_gebeld() {
+    let mut bench = Bench::new("485111111");
+    for access in ["", "112"] {
+        bench.send(Command::SetAccess { value: access.into() });
+        assert_eq!(bench.start(), [Action::Finish]);
+        let state = bench.state();
+        assert!(state.problem.is_some() && state.numbers.len() == 1 && !state.running);
+    }
 }
 
 #[test]
@@ -229,8 +252,8 @@ fn alles_blijft_bewaard_en_praat_json() {
     let mut bench = Bench::new("485111111");
     let path = bench.app.path().to_path_buf();
     let reply = bench.app.request(r#"{"op":"start","scheduled":false,"sees_answer":true}"#, Local::now());
-    assert!(reply.contains(r#"{"do":"call","number":"00324851111117"}"#), "{reply}");
+    assert!(reply.contains(r##"{"do":"call","number":"080012345,485111111,1234#"}"##), "{reply}");
     let again = App::open(path, Local::now());
-    assert_eq!((again.data.prefix.as_str(), again.data.suffix.as_str()), ("0032", "7"));
+    assert_eq!((again.data.access.as_str(), again.data.code.as_str()), ("080012345", "1234#"));
     assert_eq!(again.data.numbers.len(), 1);
 }
