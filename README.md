@@ -56,9 +56,10 @@ opgenomen wordt, zie hieronder.
   opnemen, want dat doet Android.
   Op een OPPO weigert adb dat recht zolang in de ontwikkelaarsopties **Machtigingscontrole
   uitschakelen** niet aan staat (gezien op een OPPO A6x 5G, Android 16).
-- **Na een herstart van de gsm** start `hulpje.ps1` het hulpje opnieuw, op elke gekoppelde gsm
-  waar het niet meer draait. Zet daarvoor "Draadloze foutopsporing" aan. Handig als
-  snelkoppeling op het bureaublad.
+- **Na een herstart van de gsm** zet je "Draadloze foutopsporing" aan en dubbelklik je op
+  `Autodialer hulpje.cmd`. Dat start het hulpje op elke gekoppelde gsm waar het niet meer
+  draait. Laat het bestand naast `hulpje.ps1` staan; voor op het bureaublad maak je er een
+  snelkoppeling naar. adb moet in `platform-tools` in je gebruikersmap staan.
 - **Bellen via wifi** moet uit staan. Zo'n gesprek loopt niet langs het gsm-gedeelte, en dan
   komt het bericht nergens aan. De app waarschuwt ervoor en neemt dan de luidspreker.
 - **Getest** (22-12-2026) op een OPPO A6x 5G met Android 16 en een Galaxy Z Flip met Android 17:
