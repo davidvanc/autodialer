@@ -88,8 +88,7 @@
                         android:text="Bericht afspelen" />
                     <Switch
                         android:id="@+id/play"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
+                        style="@style/Schakelaar"
                         android:contentDescription="Bericht afspelen, of zelf live praten" />
                 </LinearLayout>
                 <TextView android:id="@+id/audio" style="@style/Uitleg" />
@@ -135,8 +134,7 @@
                     <Button android:id="@+id/time" style="@style/Knop" />
                     <Switch
                         android:id="@+id/timer"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
+                        style="@style/Schakelaar"
                         android:layout_marginStart="12dp"
                         android:contentDescription="Timer aan of uit" />
                 </LinearLayout>
