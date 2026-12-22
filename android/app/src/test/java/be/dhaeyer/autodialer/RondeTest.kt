@@ -32,7 +32,6 @@ import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowMediaPlayer
-import org.robolectric.shadows.util.DataSource
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
@@ -50,14 +49,10 @@ class RondeTest {
     @Before
     fun klaarzetten() {
         shadowOf(app).grantPermissions(*DialService.PERMISSIONS.toTypedArray())
-        val file = Core.audioFile(app).apply { writeText("mp3") }
-        ShadowMediaPlayer.addMediaInfo(
-            DataSource.toDataSource(file.path), ShadowMediaPlayer.MediaInfo(12_000, 0),
-        )
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(12_000, 0) }
         seesAnswer(false)
         Core.send(app, "set_access", "value" to "080012345")
         Core.send(app, "set_code", "value" to "1234#")
-        Core.send(app, "set_audio", "name" to "boodschap.mp3", "seconds" to 12)
     }
 
     @After
@@ -105,8 +100,8 @@ class RondeTest {
         assertEquals(listOf("080012345,485111111,1234#"), calls())
         line(TelephonyManager.CALL_STATE_OFFHOOK)
         assertEquals("Stop", activity.findViewById<Button>(R.id.start).text)
-        seconds(33) // zonder zicht op opnemen: 20 seconden, plus het intoetsen
-        assertTrue(state().getString("status"), state().getString("status").startsWith("Speelt de mp3"))
+        seconds(62) // zonder zicht op opnemen: 20 seconden, plus het intoetsen en 30 wachten
+        assertTrue(state().getString("status"), state().getString("status").startsWith("Speelt het bericht"))
         seconds(13)
         assertEquals("Hangt op", state().getString("status"))
         line(TelephonyManager.CALL_STATE_IDLE)
@@ -125,7 +120,7 @@ class RondeTest {
     }
 
     @Test
-    fun met_zicht_op_opnemen_start_de_mp3_pas_dan() {
+    fun met_zicht_op_opnemen_start_het_bericht_pas_dan() {
         seesAnswer(true)
         Core.send(app, "add_numbers", "text" to "485111111")
         DialService.start(app, scheduled = false)
@@ -136,14 +131,36 @@ class RondeTest {
         service!!.get().event("answered") // wat CallWatch meldt
         seconds(2)
         assertTrue(state().getString("status"), state().getString("status").startsWith("Opgenomen, toetst 485111111"))
-        seconds(11)
-        assertTrue(state().getString("status"), state().getString("status").startsWith("Speelt de mp3"))
+        seconds(30)
+        assertTrue("nog 30 seconden stil", state().getString("status").startsWith("Opgenomen"))
+        seconds(10)
+        assertTrue(state().getString("status"), state().getString("status").startsWith("Speelt het bericht"))
         seconds(13)
         line(TelephonyManager.CALL_STATE_IDLE)
         seconds(1)
         assertEquals(0, state().getJSONArray("numbers").length())
         val result = state().getJSONArray("log").getJSONObject(0).getString("result")
-        assertEquals("Mp3 volledig afgespeeld", result)
+        assertEquals("Bericht volledig afgespeeld", result)
+    }
+
+    @Test
+    fun live_bellen_speelt_niets_en_hangt_niet_op() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        assertTrue("standaard met bericht", activity.findViewById<Switch>(R.id.play).isChecked)
+        activity.findViewById<Switch>(R.id.play).isChecked = false
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.wait_row).visibility)
+        activity.findViewById<EditText>(R.id.number).setText("485111111")
+        activity.findViewById<View>(R.id.start).performClick()
+        runService()
+        val extras = shadowOf(telecom).allOutgoingCalls.single().extras
+        assertEquals(false, extras.getBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE))
+        line(TelephonyManager.CALL_STATE_OFFHOOK)
+        seconds(1800)
+        assertEquals("Live gesprek voor 485111111", state().getString("status"))
+        line(TelephonyManager.CALL_STATE_IDLE)
+        seconds(1)
+        assertEquals("Live gebeld", state().getJSONArray("log").getJSONObject(0).getString("result"))
+        assertEquals(0, state().getJSONArray("numbers").length())
     }
 
     @Test

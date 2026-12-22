@@ -8,14 +8,17 @@ use serde::{Deserialize, Serialize};
 /// Zoveel regels blijven er in "Gebeld" staan.
 const LOG_LENGTH: usize = 200;
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Data {
     /// Instelling 1: het nummer dat gebeld wordt.
     pub access: String,
     /// Instelling 2: de code die na het telefoonnummer ingetoetst wordt.
     pub code: String,
-    pub audio: Option<Audio>,
+    /// Het ingesproken bericht afspelen. Uit: zelf live praten.
+    pub play: bool,
+    /// Zoveel seconden na de laatste toets begint het bericht.
+    pub wait: u64,
     pub timer: Timer,
     pub numbers: Vec<Entry>,
     /// Het nieuwste eerst.
@@ -23,10 +26,19 @@ pub struct Data {
     pub last_id: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Audio {
-    pub name: String,
-    pub seconds: u64,
+impl Default for Data {
+    fn default() -> Self {
+        Data {
+            access: String::new(),
+            code: String::new(),
+            play: true,
+            wait: 30,
+            timer: Timer::default(),
+            numbers: Vec::new(),
+            log: Vec::new(),
+            last_id: 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

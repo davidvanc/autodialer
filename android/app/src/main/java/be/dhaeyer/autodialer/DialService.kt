@@ -26,7 +26,7 @@ import org.json.JSONObject
 
 /**
  * Voert een belronde uit. Meldt aan Rust wat er gebeurt ([event]) en doet wat Rust dan
- * vraagt ([perform]): bellen, de mp3 spelen, ophangen, wachten of stoppen.
+ * vraagt ([perform]): bellen, het bericht spelen, ophangen, wachten of stoppen.
  */
 class DialService : Service() {
 
@@ -42,6 +42,10 @@ class DialService : Service() {
     var placed = false
         private set
     private var offHook = false
+
+    /** Met het bericht: luidspreker aan. Live: gewoon aan het oor. */
+    var speaker = false
+        private set
 
     /** Waarom het gesprek stopte, zoals [CallWatch] het zag. */
     var cause = "other"
@@ -74,6 +78,7 @@ class DialService : Service() {
                 "start",
                 "scheduled" to intent.getBooleanExtra(SCHEDULED, false),
                 "sees_answer" to CallWatch.allowed(this),
+                "has_message" to (Core.message(this)?.use { true } ?: false),
             )
         }
         // Stop getikt terwijl er niets liep.
@@ -106,14 +111,14 @@ class DialService : Service() {
                 val token = action.getLong("token")
                 handler.postDelayed({ event("elapsed", "token" to token) }, action.getLong("seconds") * 1000)
             }
-            "call" -> call(action.getString("number"))
+            "call" -> call(action.getString("number"), action.getBoolean("speaker"))
             "play" -> play()
             "hang_up" -> hangUp()
             "finish" -> finish()
         }
     }
 
-    private fun call(number: String) {
+    private fun call(number: String, withSpeaker: Boolean) {
         val problem = when {
             PERMISSIONS.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } ->
                 "De app mag nog niet bellen. Open ze en geef toestemming."
@@ -131,13 +136,14 @@ class DialService : Service() {
         lock.acquire(WAKE_LIMIT)
         if (line == null) line = Line().also { telephony.registerTelephonyCallback(mainExecutor, it) }
         placed = true
+        speaker = withSpeaker
         offHook = false
         cause = "other"
         try {
             telecom.placeCall(
                 // fromParts maakt van # en * gewone tekens van het nummer.
                 Uri.fromParts("tel", number, null),
-                Bundle().apply { putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true) },
+                Bundle().apply { putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, withSpeaker) },
             )
         } catch (e: RuntimeException) {
             placed = false
@@ -161,13 +167,14 @@ class DialService : Service() {
             )
             next.setOnCompletionListener { event("audio_done") }
             next.setOnErrorListener { _, _, _ -> event("audio_failed"); true }
-            next.setDataSource(Core.audioFile(this).path)
+            Core.message(this)!!.use { next.setDataSource(it) }
             next.prepare()
             next.start()
         } catch (e: Exception) {
             stopPlayer()
-            event("audio_failed")
+            return event("audio_failed")
         }
+        event("playing", "seconds" to next.duration / 1000)
     }
 
     private fun stopPlayer() {

@@ -8,3 +8,5 @@
 *.jks
 *.keystore
 *.apk
+# De opname voor klanten hoort niet in een openbare repo.
+/android/app/src/main/assets/bericht.mp3

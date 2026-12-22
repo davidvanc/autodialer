@@ -1,6 +1,7 @@
 package be.dhaeyer.autodialer
 
 import android.content.Context
+import android.content.res.AssetFileDescriptor
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -29,8 +30,9 @@ object Core {
         return reply
     }
 
-    /** De gekozen mp3, als kopie in de app: het origineel mag verhuizen of weg. */
-    fun audioFile(context: Context) = File(context.filesDir, "boodschap")
+    /** Het ingesproken bericht dat in de app zit, of niets als deze versie er geen heeft. */
+    fun message(context: Context): AssetFileDescriptor? =
+        runCatching { context.assets.openFd("bericht.mp3") }.getOrNull()
 }
 
 fun JSONArray.objects(): List<JSONObject> = (0 until length()).map(::getJSONObject)

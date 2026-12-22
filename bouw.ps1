@@ -27,6 +27,10 @@ function Invoke-Step([string]$Naam, [scriptblock]$Stap) {
     if ($LASTEXITCODE -ne 0) { throw "$Naam is mislukt." }
 }
 
+if (-not (Test-Path "$PSScriptRoot\android\app\src\main\assets\bericht.mp3")) {
+    throw 'Zet eerst de opname in android\app\src\main\assets\bericht.mp3.'
+}
+
 Push-Location $PSScriptRoot
 try {
     Invoke-Step 'Rust testen' { cargo test --quiet }

@@ -66,7 +66,7 @@
                     android:inputType="phone" />
 
                 <TextView style="@style/Kop" android:layout_marginTop="20dp" android:labelFor="@+id/code" android:text="2. Code" />
-                <TextView style="@style/Uitleg" android:text="Wordt na het telefoonnummer ingetoetst. Een komma is 3 seconden wachten." />
+                <TextView style="@style/Uitleg" android:text="Wordt na het telefoonnummer ingetoetst. Geen code nodig? Laat leeg. Een komma is 3 seconden wachten." />
                 <EditText
                     android:id="@+id/code"
                     style="@style/Veld"
@@ -76,15 +76,48 @@
             </LinearLayout>
 
             <LinearLayout style="@style/Vlak">
-                <TextView style="@style/Kop" android:text="Mp3" />
-                <TextView android:id="@+id/audio" style="@style/Uitleg" />
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal">
-                    <Button android:id="@+id/pick" style="@style/Knop" android:text="Kies mp3" />
-                    <Button android:id="@+id/listen" style="@style/Knop" android:layout_marginStart="8dp" android:text="Beluister" />
+                    <TextView
+                        style="@style/Kop"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:text="Bericht afspelen" />
+                    <Switch
+                        android:id="@+id/play"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:contentDescription="Bericht afspelen, of zelf live praten" />
+                </LinearLayout>
+                <TextView android:id="@+id/audio" style="@style/Uitleg" />
+                <Button android:id="@+id/listen" style="@style/Knop" android:layout_marginTop="12dp" android:text="Beluister" />
+                <LinearLayout
+                    android:id="@+id/wait_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        style="@style/Uitleg"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:labelFor="@+id/wait"
+                        android:text="Seconden wachten na het intoetsen" />
+                    <EditText
+                        android:id="@+id/wait"
+                        style="@style/Veld"
+                        android:layout_width="80dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="12dp"
+                        android:layout_marginTop="0dp"
+                        android:gravity="center"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        android:maxLength="3" />
                 </LinearLayout>
             </LinearLayout>
 

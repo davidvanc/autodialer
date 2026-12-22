@@ -38,9 +38,9 @@ class CallWatch : InCallService() {
     private fun look(call: Call) {
         when (call.details.state) {
             Call.STATE_ACTIVE -> {
-                // Ook met een headset verbonden moet de mp3 langs de luidspreker.
+                // Ook met een headset verbonden moet het bericht langs de luidspreker.
                 @Suppress("DEPRECATION")
-                setAudioRoute(CallAudioState.ROUTE_SPEAKER)
+                if (DialService.current?.speaker == true) setAudioRoute(CallAudioState.ROUTE_SPEAKER)
                 DialService.current?.event("answered")
             }
             Call.STATE_DISCONNECTED -> DialService.current?.cause = when (call.details.disconnectCause?.code) {
@@ -57,7 +57,7 @@ class CallWatch : InCallService() {
         var ours: Call? = null
             private set
 
-        /** Mag de app meekijken? Zo niet, dan begint de mp3 na een vaste tijd. */
+        /** Mag de app meekijken? Zo niet, dan begint het bericht na een vaste tijd. */
         fun allowed(context: Context): Boolean {
             val ops = context.getSystemService(AppOpsManager::class.java)
             return runCatching {

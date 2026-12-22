@@ -2,7 +2,7 @@
 name = "autodialer"
 version = "0.1.0"
 edition = "2021"
-description = "Belt een vast nummer, toetst een telefoonnummer en een code in, speelt een mp3 en hangt op. Op de knop of elke dag op een vast uur."
+description = "Belt een vast nummer, toetst een telefoonnummer en een code in, speelt een bericht af en hangt op. Op de knop of elke dag op een vast uur."
 publish = false
 
 [lib]

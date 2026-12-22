@@ -5,12 +5,9 @@ import android.app.Activity
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -26,13 +23,13 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.concurrent.thread
 
-/** Het enige scherm: nummers, de drie instellingen, de mp3 en de startknop. */
+/** Het enige scherm: nummers, de drie instellingen, het bericht en de startknop. */
 class MainActivity : Activity() {
 
     private val number by lazy { findViewById<EditText>(R.id.number) }
     private val timer by lazy { findViewById<Switch>(R.id.timer) }
+    private val play by lazy { findViewById<Switch>(R.id.play) }
     private val listen by lazy { findViewById<Button>(R.id.listen) }
     private var preview: MediaPlayer? = null
     private var showing = false
@@ -50,12 +47,13 @@ class MainActivity : Activity() {
         val state = Core.send(this, "state").state
         setting(R.id.access, "set_access", state.getString("access"))
         setting(R.id.code, "set_code", state.getString("code"))
+        setting(R.id.wait, "set_wait", state.getString("wait"), "seconds") { it.toLongOrNull() ?: 0L }
 
         findViewById<View>(R.id.add).setOnClickListener { addNumber() }
         number.setOnEditorActionListener { _, action, _ ->
             (action == EditorInfo.IME_ACTION_DONE).also { if (it) addNumber() }
         }
-        findViewById<View>(R.id.pick).setOnClickListener { pickAudio() }
+        play.setOnCheckedChangeListener { _, on -> if (!showing) send("set_play", "on" to on) }
         listen.setOnClickListener { togglePreview() }
         timer.setOnCheckedChangeListener { _, on -> if (!showing) setTimer(on = on) }
         findViewById<View>(R.id.time).setOnClickListener { pickTime() }
@@ -82,15 +80,17 @@ class MainActivity : Activity() {
         return error
     }
 
-    /** Instelling 1 en 2 bewaren zichzelf bij elke toets. */
-    private fun setting(id: Int, op: String, value: String) {
+    /** Deze velden bewaren zichzelf bij elke toets. */
+    private fun setting(
+        id: Int, op: String, value: String, name: String = "value", convert: (String) -> Any = { it },
+    ) {
         val field = findViewById<EditText>(id)
         field.setText(value)
         field.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable) {
-                field.error = Core.send(this@MainActivity, op, "value" to s.toString()).error
+                field.error = Core.send(this@MainActivity, op, name to convert(s.toString())).error
             }
         })
     }
@@ -163,56 +163,13 @@ class MainActivity : Activity() {
         ).show()
     }
 
-    // --- De mp3 ---------------------------------------------------------------------
-
-    @Suppress("DEPRECATION")
-    private fun pickAudio() {
-        val intent = Intent(Intent.ACTION_GET_CONTENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE)
-        startActivityForResult(Intent.createChooser(intent, "Kies een mp3"), AUDIO)
-    }
-
-    @Deprecated("Volstaat hier")
-    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
-        val uri = data?.data
-        if (code == AUDIO && result == RESULT_OK && uri != null) copyAudio(uri)
-    }
-
-    private fun copyAudio(uri: Uri) {
-        stopPreview()
-        val target = Core.audioFile(this)
-        val fresh = target.resolveSibling("boodschap.nieuw")
-        thread {
-            val seconds = runCatching {
-                contentResolver.openInputStream(uri)!!.use { from -> fresh.outputStream().use(from::copyTo) }
-                val reader = MediaMetadataRetriever()
-                try {
-                    reader.setDataSource(fresh.path)
-                    reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong() / 1000 + 1
-                } finally {
-                    reader.release()
-                }
-            }.getOrNull()
-            val name = runCatching { nameOf(uri) }.getOrNull() ?: "gekozen mp3"
-            runOnUiThread {
-                if (seconds != null && fresh.renameTo(target)) {
-                    send("set_audio", "name" to name, "seconds" to seconds)
-                } else {
-                    Toast.makeText(this, "Dat bestand kan niet afgespeeld worden.", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
-
-    private fun nameOf(uri: Uri): String? =
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0) else null
-        }
+    // --- Het bericht ---------------------------------------------------------------------
 
     private fun togglePreview() {
         if (preview != null) return stopPreview()
         val player = MediaPlayer()
         val started = runCatching {
-            player.setDataSource(Core.audioFile(this).path)
+            Core.message(this)!!.use { player.setDataSource(it) }
             player.setOnCompletionListener { stopPreview() }
             player.prepare()
             player.start()
@@ -245,12 +202,19 @@ class MainActivity : Activity() {
             row.action.setOnClickListener { send("remove_number", "id" to entry.getLong("id")) }
         }
 
-        val audio = state.optJSONObject("audio")
+        val playing = state.getBoolean("play")
+        val present = Core.message(this)?.use { true } ?: false
+        play.isChecked = playing
         text(
             R.id.audio,
-            audio?.let { "${it.getString("name")} (${length(it.getLong("seconds"))})" } ?: "Nog geen mp3 gekozen.",
+            when {
+                !playing -> "Uit: je praat zelf met de klant en hangt zelf op. De timer belt dan niet."
+                present -> "In het Nederlands, Frans en Engels. Daarna hangt de app op."
+                else -> "Er zit geen bericht in deze versie van de app."
+            },
         )
-        listen.visible = audio != null
+        listen.visible = playing && present
+        findViewById<View>(R.id.wait_row).visible = playing
 
         val time = state.getJSONObject("timer")
         timer.isChecked = time.getBoolean("on")
@@ -275,7 +239,7 @@ class MainActivity : Activity() {
         text(
             R.id.hint,
             if (CallWatch.allowed(this)) "" else
-                "De app ziet nog niet wanneer er opgenomen wordt. De mp3 start nu na een vaste tijd.",
+                "De app ziet nog niet wanneer er opgenomen wordt. Het bericht start nu na een vaste tijd.",
         )
         findViewById<Button>(R.id.start).apply {
             text = if (running) "Stop" else "Start"
@@ -314,10 +278,7 @@ class MainActivity : Activity() {
     private fun moment(seconds: Long): String =
         SimpleDateFormat("EEEE d MMMM 'om' HH:mm", Locale("nl", "BE")).format(Date(seconds * 1000))
 
-    private fun length(seconds: Long): String = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
-
     private companion object {
         const val PERMISSIONS = 1
-        const val AUDIO = 2
     }
 }
