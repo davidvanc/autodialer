@@ -56,9 +56,16 @@ opgenomen wordt, zie hieronder.
   opnemen, want dat doet Android.
   Op een OPPO weigert adb dat recht zolang in de ontwikkelaarsopties **Machtigingscontrole
   uitschakelen** niet aan staat (gezien op een OPPO A6x 5G, Android 16).
-- **Getest** (22-12-2026) op een OPPO A6x 5G met Android 16: volledige rondes, met het bericht
-  rechtstreeks in het gesprek. Op een Galaxy Z Flip met Android 17 start het hulpje, maar daar
-  is nog geen ronde mee gebeld.
+- **Na een herstart van de gsm** start `hulpje.ps1` het hulpje opnieuw, op elke gekoppelde gsm
+  waar het niet meer draait. Zet daarvoor "Draadloze foutopsporing" aan. Handig als
+  snelkoppeling op het bureaublad.
+- **Bellen via wifi** moet uit staan. Zo'n gesprek loopt niet langs het gsm-gedeelte, en dan
+  komt het bericht nergens aan. De app waarschuwt ervoor en neemt dan de luidspreker.
+- **Getest** (22-12-2026) op een OPPO A6x 5G met Android 16 en een Galaxy Z Flip met Android 17:
+  volledige rondes, met het bericht rechtstreeks in het gesprek.
+- **Zonder hulpje lukt het niet.** De app kan via adb de rol `SYSTEM_CALL_STREAMING` krijgen, en
+  daarmee `CALL_AUDIO_INTERCEPTION`. Op de Z Flip weigerde Android het geluid toch: het vraagt
+  ook `MODIFY_PHONE_STATE`, en dat zit niet in die rol.
 - In "Gebeld" staat langs welke weg het bericht ging. Wat het hulpje deed, staat op de gsm in
   `/data/local/tmp/autodialer_hulpje.log`.
 - Voor reclame met een belautomaat is in België vooraf toestemming van de ontvanger nodig

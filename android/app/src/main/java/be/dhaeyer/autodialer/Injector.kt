@@ -131,7 +131,7 @@ object Injector {
             runCatching {
                 server.accept().use { socket ->
                     if (appOf(socket) != owner) return@use
-                    serve(socket, { possible(audio) }, { rate -> Uplink(audio, rate) })
+                    serve(socket, { possible(audio) }, { rate -> requireMobileCall(audio); Uplink(audio, rate) })
                 }
             }.onFailure { say("mislukt: $it") }
         }
@@ -149,6 +149,14 @@ object Injector {
 
     private fun possible(audio: AudioManager): Boolean =
         AudioManager::class.java.getMethod("isPstnCallAudioInterceptable").invoke(audio) as Boolean
+
+    /**
+     * Bij bellen via wifi loopt het gesprek niet langs het gsm-gedeelte. Geluid daarheen gaat
+     * dan verloren, terwijl alles gelukt lijkt (gezien op een Galaxy Z Flip).
+     */
+    fun requireMobileCall(audio: AudioManager) = check(audio.mode == AudioManager.MODE_IN_CALL) {
+        "het gesprek loopt niet via het gsm-netwerk (bellen via wifi?), modus ${audio.mode}"
+    }
 
     /**
      * De kant van het gesprek die de ander hoort.

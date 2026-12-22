@@ -7,10 +7,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Process
 import android.provider.OpenableColumns
 import android.telecom.TelecomManager
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.view.View
 import android.widget.Button
@@ -222,6 +224,28 @@ class RondeTest {
         Thread.sleep(300)
         assertEquals("er komt niets meer bij", then, heard.size())
         assertTrue("klaar voor het volgende nummer", DirectAudio.ready())
+    }
+
+    @Test
+    fun hulpje_weigert_een_gesprek_via_wifi() {
+        val audio = app.getSystemService(AudioManager::class.java)
+        audio.mode = AudioManager.MODE_IN_CALL
+        Injector.requireMobileCall(audio)
+        audio.mode = AudioManager.MODE_IN_COMMUNICATION
+        val problem = runCatching { Injector.requireMobileCall(audio) }.exceptionOrNull()
+        assertTrue("$problem", problem is IllegalStateException && "wifi" in problem.message!!)
+    }
+
+    @Test
+    fun scherm_waarschuwt_voor_bellen_via_wifi() {
+        startHelper(ByteArrayOutputStream())
+        fun hint() = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            .findViewById<TextView>(R.id.hint).text.toString()
+        assertTrue(hint(), "wifi" !in hint())
+        val sim = SubscriptionManager.getDefaultVoiceSubscriptionId()
+        shadowOf(telephony).setTelephonyManagerForSubscriptionId(sim, telephony)
+        shadowOf(telephony).setVoiceNetworkType(TelephonyManager.NETWORK_TYPE_IWLAN)
+        assertTrue(hint(), "Bellen via wifi staat aan" in hint())
     }
 
     @Test

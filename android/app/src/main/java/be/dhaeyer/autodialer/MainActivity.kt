@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -19,10 +21,10 @@ import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONObject
 
 /** Het enige scherm: nummers, de drie instellingen, het bericht en de startknop. */
 class MainActivity : Activity() {
@@ -247,6 +249,8 @@ class MainActivity : Activity() {
                     .takeUnless { CallWatch.allowed(this) },
                 "Het bericht gaat langs de luidspreker. Een voicemail hoort het dan niet."
                     .takeIf { playing && !direct },
+                "Bellen via wifi staat aan. Zet het uit, anders hoort een voicemail het bericht niet."
+                    .takeIf { playing && direct && callsOverWifi() },
             ).joinToString("\n"),
         )
         findViewById<Button>(R.id.start).apply {
@@ -255,6 +259,13 @@ class MainActivity : Activity() {
         }
         showing = false
     }
+
+    /** Zegt de gsm dat gesprekken nu via wifi gaan? */
+    private fun callsOverWifi(): Boolean = runCatching {
+        val phone = getSystemService(TelephonyManager::class.java)
+            .createForSubscriptionId(SubscriptionManager.getDefaultVoiceSubscriptionId())
+        TelephonyManager.NETWORK_TYPE_IWLAN in listOf(phone.voiceNetworkType, phone.dataNetworkType)
+    }.getOrDefault(false)
 
     private class Row(view: View) {
         val title: TextView = view.findViewById(R.id.title)
