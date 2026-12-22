@@ -53,6 +53,8 @@ opgenomen wordt, zie hieronder.
   niet zelf vragen; `bouw.ps1 -Installeer` geeft het via adb. Zonder dat recht start het
   bericht na een vaste tijd: 20 seconden plus het intoetsen en het wachten. Het intoetsen zelf wacht altijd op het
   opnemen, want dat doet Android.
+  Op een OPPO weigert adb dat recht zolang in de ontwikkelaarsopties **Machtigingscontrole
+  uitschakelen** niet aan staat (gezien op een OPPO A6x 5G, Android 16).
 - **Getest op een Galaxy Z Flip met Android 17** (22-12-2026): bellen en zien dat er opgenomen
   wordt. Nog niet getest: een volledige oproep, en hoe goed de andere kant het bericht hoort.
 - Voor reclame met een belautomaat is in België vooraf toestemming van de ontvanger nodig
