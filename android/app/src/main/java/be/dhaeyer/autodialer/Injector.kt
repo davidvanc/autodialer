@@ -15,15 +15,17 @@ import android.util.Log
 import java.io.Closeable
 import java.io.EOFException
 import java.io.File
+import java.io.IOException
 import java.lang.reflect.InvocationTargetException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.time.LocalTime
 
 /** Waar de klanken naartoe gaan. */
 interface Sink : Closeable {
-    fun write(data: ByteArray, count: Int)
+    fun write(data: ByteArray)
 
     /** Wacht tot alles gespeeld is. */
     fun finish()
@@ -42,6 +44,10 @@ object Injector {
     private const val PACKAGE = "be.dhaeyer.autodialer"
     private const val READY = 0
     private const val PLAY = 1
+
+    /** Bij 22050 Hz een kleine tiende seconde per keer. */
+    private const val CHUNK = 4096
+    private const val CHUNKS_PER_CHECK = 5
 
     // --- Wat de app vraagt --------------------------------------------------------------
 
@@ -62,15 +68,16 @@ object Injector {
     // --- Wat het hulpje doet ------------------------------------------------------------
 
     /** Behandelt één vraag. Het antwoord is leeg als het lukte, en anders de reden. */
-    fun serve(line: Connection, possible: () -> Boolean, sink: (rate: Int) -> Sink) {
+    fun serve(socket: Socket, possible: () -> Boolean, sink: (rate: Int) -> Sink) {
+        val line = Connection(socket.getInputStream(), socket.getOutputStream(), socket)
         val answer = try {
             when (line.input.readByte().toInt()) {
                 READY -> if (possible()) "" else "deze gsm laat het niet toe"
-                PLAY -> "".also { play(line, sink) }
+                PLAY -> if (play(socket, line, sink)) "" else return
                 else -> "onbekende vraag"
             }
         } catch (e: EOFException) {
-            return // De app haakte af: er is opgehangen.
+            return // De app haakte af.
         } catch (e: Throwable) {
             reason(e).also(::say)
         }
@@ -86,18 +93,29 @@ object Injector {
         println("${LocalTime.now()} $text")
     }
 
-    private fun play(line: Connection, sink: (Int) -> Sink) {
+    /** `false` als er onderweg opgehangen is: de app sluit dan de lijn. */
+    private fun play(socket: Socket, line: Connection, sink: (Int) -> Sink): Boolean {
         val rate = line.input.readInt()
-        var left = line.input.readInt()
+        val sound = ByteArray(line.input.readInt()).also(line.input::readFully)
         sink(rate).use {
-            val data = ByteArray(4096)
-            while (left > 0) {
-                val count = minOf(left, data.size)
-                line.input.readFully(data, 0, count)
-                it.write(data, count)
-                left -= count
+            for ((turn, at) in (sound.indices step CHUNK).withIndex()) {
+                if (turn % CHUNKS_PER_CHECK == 0 && left(socket, line)) return false
+                it.write(sound.copyOfRange(at, minOf(at + CHUNK, sound.size)))
             }
             it.finish()
+        }
+        return true
+    }
+
+    /** De app zegt niets meer tot het bericht gespeeld is; valt er toch iets te lezen, dan is ze weg. */
+    private fun left(socket: Socket, line: Connection): Boolean {
+        socket.soTimeout = 1
+        return try {
+            line.input.read() < 0
+        } catch (e: SocketTimeoutException) {
+            false
+        } catch (e: IOException) {
+            true
         }
     }
 
@@ -113,10 +131,7 @@ object Injector {
             runCatching {
                 server.accept().use { socket ->
                     if (appOf(socket) != owner) return@use
-                    serve(
-                        Connection(socket.getInputStream(), socket.getOutputStream(), socket),
-                        { possible(audio) }, { rate -> Uplink(audio, rate) },
-                    )
+                    serve(socket, { possible(audio) }, { rate -> Uplink(audio, rate) })
                 }
             }.onFailure { say("mislukt: $it") }
         }
@@ -205,10 +220,10 @@ object Injector {
             Thread.sleep(150)
         }
 
-        override fun write(data: ByteArray, count: Int) {
+        override fun write(data: ByteArray) {
             var at = 0
-            while (at < count) {
-                val written = track.write(data, at, count - at)
+            while (at < data.size) {
+                val written = track.write(data, at, data.size - at)
                 if (written > 0) {
                     at += written
                     frames += written / 2
@@ -222,7 +237,7 @@ object Injector {
 
         override fun finish() {
             // Wat stilte erachter, anders blijft het laatste stukje in de buffer steken.
-            write(ByteArray(rate), rate)
+            write(ByteArray(rate))
             val end = frames - rate / 2
             var last = -1
             while (track.playbackHeadPosition in (last + 1) until end) {
@@ -251,6 +266,13 @@ object Injector {
         val thread = type.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
         type.getDeclaredField("sCurrentActivityThread").apply { isAccessible = true }.set(null, thread)
         type.getDeclaredField("mSystemThread").apply { isAccessible = true }.setBoolean(thread, true)
+        // Zonder dit loopt het op een Samsung vast.
+        runCatching {
+            val controller = Class.forName("android.app.ConfigurationController")
+                .getDeclaredConstructor(Class.forName("android.app.ActivityThreadInternal"))
+                .apply { isAccessible = true }.newInstance(thread)
+            type.getDeclaredField("mConfigurationController").apply { isAccessible = true }.set(thread, controller)
+        }
         val system = type.getDeclaredMethod("getSystemContext").invoke(thread) as Context
         return object : ContextWrapper(system) {
             override fun getPackageName() = "com.android.shell"

@@ -155,14 +155,17 @@ class RondeTest {
     }
 
     /** Het echte hulpje, maar met [heard] in plaats van een telefoongesprek. */
-    private fun startHelper(heard: ByteArrayOutputStream, broken: Boolean = false) {
+    private fun startHelper(heard: ByteArrayOutputStream, broken: Boolean = false, pace: Long = 0) {
         val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
         thread(isDaemon = true) {
             while (true) server.accept().use { socket ->
-                Injector.serve(Connection(socket.getInputStream(), socket.getOutputStream(), socket), { true }) {
+                Injector.serve(socket, { true }) {
                     check(!broken) { "stuk" }
                     object : Sink {
-                        override fun write(data: ByteArray, count: Int) = heard.write(data, 0, count)
+                        override fun write(data: ByteArray) {
+                            Thread.sleep(pace)
+                            heard.write(data)
+                        }
                         override fun finish() = Unit
                         override fun close() = Unit
                     }
@@ -204,6 +207,21 @@ class RondeTest {
         line(TelephonyManager.CALL_STATE_IDLE)
         seconds(1)
         assertEquals("Bericht volledig afgespeeld", state().getJSONArray("log").getJSONObject(0).getString("result"))
+    }
+
+    @Test
+    fun na_ophangen_zwijgt_het_hulpje() {
+        val heard = ByteArrayOutputStream()
+        startHelper(heard, pace = 20)
+        callUntil { heard.size() > 0 }
+        line(TelephonyManager.CALL_STATE_IDLE)
+        seconds(1)
+        assertEquals("Opgehangen tijdens het bericht", state().getJSONArray("log").getJSONObject(0).getString("result"))
+        Thread.sleep(300)
+        val then = heard.size()
+        Thread.sleep(300)
+        assertEquals("er komt niets meer bij", then, heard.size())
+        assertTrue("klaar voor het volgende nummer", DirectAudio.ready())
     }
 
     @Test
