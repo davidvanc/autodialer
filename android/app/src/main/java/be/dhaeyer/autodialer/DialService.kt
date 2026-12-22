@@ -161,7 +161,7 @@ class DialService : Service() {
                 handler.post { if (direct === mine) if (problem == null) event("audio_done") else playLoud() }
             }
             direct = mine
-            event("playing", "seconds" to wave.seconds)
+            event("playing", "seconds" to wave.seconds, "direct" to true)
         } catch (e: Exception) {
             playLoud()
         }
@@ -194,7 +194,7 @@ class DialService : Service() {
             stopPlayer()
             return event("audio_failed")
         }
-        event("playing", "seconds" to next.duration / 1000)
+        event("playing", "seconds" to next.duration / 1000, "direct" to false)
     }
 
     private fun stopPlayer() {

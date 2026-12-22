@@ -26,6 +26,8 @@ const MAX_WAIT_SECONDS: u64 = 300;
 const HANG_UP_SECONDS: u64 = 10;
 /// Rust tussen twee oproepen.
 const PAUSE_SECONDS: u64 = 4;
+const PLAYED_DIRECT: &str = "Bericht volledig afgespeeld";
+const PLAYED_LOUD: &str = "Bericht afgespeeld langs de luidspreker";
 /// Zolang mag het duren voor het bericht echt begint te spelen.
 const LOAD_SECONDS: u64 = 15;
 /// Vangnet als Android nooit meldt dat het bericht gedaan is.
@@ -56,8 +58,9 @@ pub enum Command {
     Ended { cause: String },
     /// Android kon of mocht niet bellen.
     CallFailed { reason: String },
-    /// Het bericht speelt, en duurt zo lang.
-    Playing { seconds: u64 },
+    /// Het bericht speelt, en duurt zo lang. `direct`: rechtstreeks in het gesprek, dus niet
+    /// langs de luidspreker.
+    Playing { seconds: u64, direct: bool },
     AudioDone,
     AudioFailed,
     /// Een `Wait` is om.
@@ -131,6 +134,8 @@ struct Run {
     sees_answer: bool,
     /// Het bericht spelen, of live bellen.
     play: bool,
+    /// Het bericht gaat nu rechtstreeks het gesprek in.
+    direct: bool,
     /// Na deze oproep niet meer verder.
     stopping: bool,
 }
@@ -213,12 +218,16 @@ impl App {
             Command::Answered => self.answered(actions),
             Command::Ended { cause } => self.ended(&cause, now, actions),
             Command::CallFailed { reason } => self.abort(reason, actions),
-            Command::Playing { seconds } if self.phase() == Some(&Phase::Playing) => {
+            Command::Playing { seconds, direct } if self.phase() == Some(&Phase::Playing) => {
+                if let Some(run) = &mut self.run {
+                    run.direct = direct;
+                }
                 self.enter(Phase::Playing, seconds + AUDIO_MARGIN_SECONDS, actions)
             }
             Command::Playing { .. } => {}
             Command::AudioDone if self.phase() == Some(&Phase::Playing) => {
-                self.hang_up("Bericht volledig afgespeeld", false, actions)
+                let direct = self.run.as_ref().is_some_and(|run| run.direct);
+                self.hang_up(if direct { PLAYED_DIRECT } else { PLAYED_LOUD }, false, actions)
             }
             Command::AudioFailed if self.phase() == Some(&Phase::Playing) => {
                 self.problem = Some("Het bericht kan niet afgespeeld worden.".into());
@@ -304,6 +313,7 @@ impl App {
             dial: String::new(),
             sees_answer,
             play,
+            direct: false,
             stopping: false,
         });
         self.call_next(actions);

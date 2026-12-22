@@ -34,7 +34,7 @@ function Start-Hulpje {
     $start = 'pkill -f ^autodialer_hulpje; ' +
         'export CLASSPATH=$(pm path be.dhaeyer.autodialer | head -n 1 | cut -d: -f2); ' +
         'setsid nohup app_process / --nice-name=autodialer_hulpje be.dhaeyer.autodialer.Injector ' +
-        '>/dev/null 2>&1 </dev/null & sleep 3; pgrep -f ^autodialer_hulpje'
+        '>/data/local/tmp/autodialer_hulpje.log 2>&1 </dev/null & sleep 3; pgrep -f ^autodialer_hulpje'
     Invoke-Step 'Hulpje starten' { & $adb shell $start }
 }
 

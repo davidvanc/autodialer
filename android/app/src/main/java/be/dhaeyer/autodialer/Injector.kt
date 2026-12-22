@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.AttributionSource
 import android.content.Context
 import android.content.ContextWrapper
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
@@ -17,6 +19,7 @@ import java.lang.reflect.InvocationTargetException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.time.LocalTime
 
 /** Waar de klanken naartoe gaan. */
 interface Sink : Closeable {
@@ -69,10 +72,18 @@ object Injector {
         } catch (e: EOFException) {
             return // De app haakte af: er is opgehangen.
         } catch (e: Throwable) {
-            ((e as? InvocationTargetException)?.targetException ?: e).toString()
+            reason(e).also(::say)
         }
         line.output.writeUTF(answer)
         line.output.flush()
+    }
+
+    private fun reason(e: Throwable) = ((e as? InvocationTargetException)?.targetException ?: e).toString()
+
+    /** Naar het logboek en naar het bestand waar `bouw.ps1 -Hulpje` de uitvoer in zet. */
+    private fun say(text: String) {
+        Log.i(TAG, "hulpje: $text")
+        println("${LocalTime.now()} $text")
     }
 
     private fun play(line: Connection, sink: (Int) -> Sink) {
@@ -97,7 +108,7 @@ object Injector {
             .apply { isAccessible = true }.newInstance(context)
         val owner = context.packageManager.getPackageUid(PACKAGE, 0)
         val server = ServerSocket(PORT, 5, InetAddress.getLoopbackAddress())
-        Log.i(TAG, "hulpje klaar, geluid insteken mogelijk: ${possible(audio)}")
+        say("klaar, geluid insteken mogelijk: ${possible(audio)}")
         while (true) {
             runCatching {
                 server.accept().use { socket ->
@@ -107,7 +118,7 @@ object Injector {
                         { possible(audio) }, { rate -> Uplink(audio, rate) },
                     )
                 }
-            }.onFailure { Log.w(TAG, "hulpje", it) }
+            }.onFailure { say("mislukt: $it") }
         }
     }
 
@@ -124,49 +135,111 @@ object Injector {
     private fun possible(audio: AudioManager): Boolean =
         AudioManager::class.java.getMethod("isPstnCallAudioInterceptable").invoke(audio) as Boolean
 
-    /** De kant van het gesprek die de ander hoort. */
-    private class Uplink(audio: AudioManager, private val rate: Int) : Sink {
+    /**
+     * De kant van het gesprek die de ander hoort.
+     *
+     * De gsm kan het kanaal onderweg afbreken: een OPPO deed dat bij "insteken" zodra er geluid
+     * in kwam. Dan gaat het verder op een nieuw kanaal, zo nodig langs een andere weg.
+     */
+    private class Uplink(private val audio: AudioManager, private val rate: Int) : Sink {
+        private val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
+        private val ways = listOf(
+            "media" to { toCall(AudioAttributes.USAGE_MEDIA) },
+            "spraak" to { toCall(AudioAttributes.USAGE_VOICE_COMMUNICATION) },
+            "insteken" to {
+                AudioManager::class.java.getMethod("getCallUplinkInjectionAudioTrack", AudioFormat::class.java)
+                    .invoke(audio, format) as AudioTrack
+            },
+        )
+        private var failures = 0
         private var frames = 0
-        private val track = AudioManager::class.java
-            .getMethod("getCallUplinkInjectionAudioTrack", AudioFormat::class.java)
-            .invoke(
-                audio,
-                AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
-            ) as AudioTrack
+        private var track = open()
 
-        init {
-            check(track.state == AudioTrack.STATE_INITIALIZED) { "geen geluidskanaal naar het gesprek" }
-            track.play()
-            Log.i(TAG, "hulpje speelt, $rate Hz")
+        /** Een gewoon geluidskanaal, met het gesprek als uitgang. */
+        private fun toCall(usage: Int): AudioTrack {
+            val call = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                .first { it.type == AudioDeviceInfo.TYPE_TELEPHONY }
+            val made = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(usage)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+                )
+                .setAudioFormat(format).build()
+            check(made.setPreferredDevice(call)) { "het gesprek is geen toegelaten uitgang" }
+            return made
+        }
+
+        private fun open(): AudioTrack {
+            while (true) {
+                val (name, make) = ways[failures / TRIES]
+                var made: AudioTrack? = null
+                try {
+                    made = make()
+                    check(made.state == AudioTrack.STATE_INITIALIZED) { "geen geluidskanaal" }
+                    made.play()
+                    // Eerst stilte: pas als die echt naar het gesprek loopt, volgt het bericht.
+                    val quiet = ByteArray(rate)
+                    var at = 0
+                    while (at < quiet.size) {
+                        val written = made.write(quiet, at, quiet.size - at)
+                        check(written > 0) { "schrijven gaf $written" }
+                        at += written
+                    }
+                    val device = made.routedDevice?.type
+                    check(device == AudioDeviceInfo.TYPE_TELEPHONY) { "geluid ging naar toestel $device" }
+                    say("speelt langs $name, $rate Hz")
+                    frames = quiet.size / 2
+                    return made
+                } catch (e: Exception) {
+                    made?.release()
+                    failed("$name: ${reason(e)}")
+                }
+            }
+        }
+
+        private fun failed(why: String) {
+            say(why)
+            failures++
+            check(failures < ways.size * TRIES) { "geen enkele weg naar het gesprek werkt; laatst $why" }
+            Thread.sleep(150)
         }
 
         override fun write(data: ByteArray, count: Int) {
             var at = 0
             while (at < count) {
                 val written = track.write(data, at, count - at)
-                check(written > 0) { "het geluidskanaal weigert klanken ($written)" }
-                at += written
+                if (written > 0) {
+                    at += written
+                    frames += written / 2
+                } else {
+                    track.release()
+                    failed("viel weg na $frames klanken ($written)")
+                    track = open()
+                }
             }
-            frames += count / 2
         }
 
         override fun finish() {
-            val end = frames
             // Wat stilte erachter, anders blijft het laatste stukje in de buffer steken.
             write(ByteArray(rate), rate)
+            val end = frames - rate / 2
             var last = -1
-            while (track.playbackHeadPosition < end) {
-                check(track.playbackHeadPosition != last) { "het geluid bleef steken op $last van $end" }
+            while (track.playbackHeadPosition in (last + 1) until end) {
                 last = track.playbackHeadPosition
-                Thread.sleep(500)
+                Thread.sleep(300)
             }
-            Log.i(TAG, "hulpje klaar met spelen: $end klanken")
+            say("klaar met spelen, ${track.playbackHeadPosition} van $frames klanken")
         }
 
         override fun close() {
-            Log.i(TAG, "hulpje sluit af op ${track.playbackHeadPosition} van $frames klanken")
+            say("sluit af, ${track.playbackHeadPosition} van $frames klanken")
             track.release()
+        }
+
+        private companion object {
+            /** Zo vaak krijgt elke weg een kans. */
+            const val TRIES = 3
         }
     }
 

@@ -151,7 +151,7 @@ class RondeTest {
         seconds(1)
         assertEquals(0, state().getJSONArray("numbers").length())
         val result = state().getJSONArray("log").getJSONObject(0).getString("result")
-        assertEquals("Bericht volledig afgespeeld", result)
+        assertEquals("Bericht afgespeeld langs de luidspreker", result)
     }
 
     /** Het echte hulpje, maar met [heard] in plaats van een telefoongesprek. */
@@ -201,6 +201,9 @@ class RondeTest {
         assertEquals(false, extras.getBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE))
         val wave = Wave.read(Core.message(app)!!.use { it.createInputStream().readBytes() })
         assertTrue("de hele opname kwam aan", wave.pcm.contentEquals(heard.toByteArray()))
+        line(TelephonyManager.CALL_STATE_IDLE)
+        seconds(1)
+        assertEquals("Bericht volledig afgespeeld", state().getJSONArray("log").getJSONObject(0).getString("result"))
     }
 
     @Test

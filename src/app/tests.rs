@@ -172,13 +172,30 @@ fn timer_belt_niet_live_en_niet_zonder_bericht() {
 }
 
 #[test]
+fn onthoudt_langs_welke_weg_het_bericht_ging() {
+    for (direct, result) in [(true, PLAYED_DIRECT), (false, PLAYED_LOUD)] {
+        let mut bench = Bench::new("485111111");
+        bench.start();
+        bench.send(Command::OffHook);
+        bench.send(Command::Answered);
+        bench.elapse();
+        // Eerst rechtstreeks geprobeerd; de laatste melding telt.
+        bench.send(Command::Playing { seconds: 50, direct: true });
+        bench.send(Command::Playing { seconds: 50, direct });
+        assert_eq!(bench.send(Command::AudioDone), [Action::HangUp]);
+        bench.ended("local");
+        assert_eq!(bench.results(), [("485111111".into(), result.into())]);
+    }
+}
+
+#[test]
 fn bericht_dat_blijft_hangen() {
     let mut bench = Bench::new("485111111");
     bench.start();
     bench.send(Command::OffHook);
     bench.send(Command::Answered);
     bench.elapse();
-    bench.send(Command::Playing { seconds: 65 });
+    bench.send(Command::Playing { seconds: 65, direct: true });
     assert_eq!(bench.waiting.unwrap().0, 65 + AUDIO_MARGIN_SECONDS);
     assert_eq!(bench.elapse(), [Action::HangUp]);
 }
