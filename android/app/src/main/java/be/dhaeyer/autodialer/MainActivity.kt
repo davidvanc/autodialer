@@ -58,6 +58,7 @@ class MainActivity : Activity() {
         timer.setOnCheckedChangeListener { _, on -> if (!showing) setTimer(on = on) }
         findViewById<View>(R.id.time).setOnClickListener { pickTime() }
         findViewById<View>(R.id.clear).setOnClickListener { send("clear_log") }
+        findViewById<View>(R.id.share).setOnClickListener { AppFile.share(this) }
         findViewById<View>(R.id.start).setOnClickListener { startOrStop() }
     }
 

@@ -36,6 +36,13 @@ belt dan niet, want dan zou de klant alleen stilte horen.
 - Stop voor het opnemen laat het nummer staan, Stop tijdens het gesprek niet.
 - Noodnummers worden geweigerd, bij instelling 1 en in de lijst.
 
+## Op een andere gsm zetten
+
+Onderaan in de app staat **App delen**. Dat opent het deelscherm van Android, met Quick Share
+erin, en geeft de app zelf door als `Autodialer.apk`. Het bericht zit erin, de nummers en de
+instellingen niet. Op de andere gsm ontbreekt dan nog het recht om te zien wanneer er
+opgenomen wordt, zie hieronder.
+
 ## Beperkingen
 
 - **Geluid.** Android laat gewone apps geen geluid rechtstreeks in een simkaartgesprek
@@ -46,9 +53,8 @@ belt dan niet, want dan zou de klant alleen stilte horen.
   niet zelf vragen; `bouw.ps1 -Installeer` geeft het via adb. Zonder dat recht start het
   bericht na een vaste tijd: 20 seconden plus het intoetsen en het wachten. Het intoetsen zelf wacht altijd op het
   opnemen, want dat doet Android.
-- **Nog geen echte oproep getest** (22-12-2026): het opnemen zien, het intoetsen, en hoe goed de
-  andere kant het bericht hoort. De app zelf draait op een Galaxy Z Flip met Android 17, en die
-  aanvaardt het recht.
+- **Getest op een Galaxy Z Flip met Android 17** (22-12-2026): bellen en zien dat er opgenomen
+  wordt. Nog niet getest: een volledige oproep, en hoe goed de andere kant het bericht hoort.
 - Voor reclame met een belautomaat is in België vooraf toestemming van de ontvanger nodig
   (Wetboek van economisch recht, art. VI.110).
 

@@ -156,6 +156,21 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical" />
             </LinearLayout>
+
+            <LinearLayout style="@style/Vlak">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView style="@style/Kop" android:layout_width="0dp" android:layout_weight="1" android:text="App delen" />
+                    <Button android:id="@+id/share" style="@style/Knop" android:text="Deel" />
+                </LinearLayout>
+                <TextView
+                    style="@style/Uitleg"
+                    android:layout_marginTop="4dp"
+                    android:text="Met Quick Share naar een andere gsm. Je nummers en instellingen gaan niet mee." />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 

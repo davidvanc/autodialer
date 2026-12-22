@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
 import android.os.Process
+import android.provider.OpenableColumns
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
 import android.view.View
@@ -161,6 +163,25 @@ class RondeTest {
         seconds(1)
         assertEquals("Live gebeld", state().getJSONArray("log").getJSONObject(0).getString("result"))
         assertEquals(0, state().getJSONArray("numbers").length())
+    }
+
+    @Test
+    fun deel_geeft_de_app_als_bestand_door() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        activity.findViewById<View>(R.id.share).performClick()
+        val chooser = shadowOf(activity).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        val send = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+        val uri = send.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!
+        assertEquals("application/vnd.android.package-archive", app.contentResolver.getType(uri))
+        val apk = File(app.applicationInfo.sourceDir).readBytes()
+        assertTrue(apk.isNotEmpty())
+        assertTrue(apk.contentEquals(app.contentResolver.openInputStream(uri)!!.use { it.readBytes() }))
+        app.contentResolver.query(uri, null, null, null, null)!!.use {
+            assertTrue(it.moveToFirst())
+            assertEquals("Autodialer.apk", it.getString(it.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)))
+            assertEquals(apk.size.toLong(), it.getLong(it.getColumnIndexOrThrow(OpenableColumns.SIZE)))
+        }
     }
 
     @Test
