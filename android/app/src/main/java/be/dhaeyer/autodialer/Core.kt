@@ -32,7 +32,7 @@ object Core {
 
     /** Het ingesproken bericht dat in de app zit, of niets als deze versie er geen heeft. */
     fun message(context: Context): AssetFileDescriptor? =
-        runCatching { context.assets.openFd("bericht.mp3") }.getOrNull()
+        runCatching { context.assets.openFd("bericht.wav") }.getOrNull()
 }
 
 fun JSONArray.objects(): List<JSONObject> = (0 until length()).map(::getJSONObject)

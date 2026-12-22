@@ -18,7 +18,7 @@ lijst, op de startknop of elke dag op een vast uur. Zet je het bericht uit, dan 
 2. Er wordt opgenomen: 3 seconden later toetst ze het telefoonnummer in, en als er een code
    is nog eens 3 seconden later die code.
 3. Ze wacht 30 seconden (instelbaar) en speelt dan het bericht af,
-   langs de luidspreker.
+   rechtstreeks in het gesprek (zie Beperkingen).
 4. Het bericht is gedaan: de app hangt op, haalt het telefoonnummer uit de lijst en noteert het
    resultaat in "Gebeld".
 5. Na 4 seconden volgt het volgende telefoonnummer.
@@ -45,24 +45,26 @@ opgenomen wordt, zie hieronder.
 
 ## Beperkingen
 
-- **Geluid.** Android laat gewone apps geen geluid rechtstreeks in een simkaartgesprek
-  steken. Het bericht klinkt dus door de luidspreker en de microfoon pikt hem op. De
-  echo-onderdrukking van de gsm kan dat geluid verzwakken of wegfilteren; dat verschilt per
-  toestel.
+- **Geluid.** Android laat gewone apps geen geluid rechtstreeks in een simkaartgesprek steken.
+  Een proces van adb mag dat wel. Daarom zit er een hulpje in de app (`Injector.kt`) dat je met
+  `bouw.ps1 -Hulpje` start, na elke installatie en na elke herstart van de gsm. Zonder hulpje
+  speelt het bericht door de luidspreker en moet de microfoon het opvangen. De gsm filtert dat
+  weg als echo: een voicemail hoort dan niets. De app waarschuwt daarvoor.
 - **Zien wanneer er opgenomen wordt** vraagt het recht `MANAGE_ONGOING_CALLS`. De app kan dat
   niet zelf vragen; `bouw.ps1 -Installeer` geeft het via adb. Zonder dat recht start het
   bericht na een vaste tijd: 20 seconden plus het intoetsen en het wachten. Het intoetsen zelf wacht altijd op het
   opnemen, want dat doet Android.
   Op een OPPO weigert adb dat recht zolang in de ontwikkelaarsopties **Machtigingscontrole
   uitschakelen** niet aan staat (gezien op een OPPO A6x 5G, Android 16).
-- **Getest op een Galaxy Z Flip met Android 17** (22-12-2026): bellen en zien dat er opgenomen
-  wordt. Nog niet getest: een volledige oproep, en hoe goed de andere kant het bericht hoort.
+- **Getest** (22-12-2026) op een OPPO A6x 5G met Android 16: een volledige ronde langs de
+  luidspreker. Nog niet getest: het bericht langs het hulpje in een echt gesprek. Op een Galaxy
+  Z Flip met Android 17 start het hulpje niet.
 - Voor reclame met een belautomaat is in België vooraf toestemming van de ontvanger nodig
   (Wetboek van economisch recht, art. VI.110).
 
 ## Bouwen
 
-Zet eerst je eigen opname in `android/app/src/main/assets/bericht.mp3`. Die staat bewust niet in
+Zet eerst je eigen opname in `android/app/src/main/assets/bericht.wav` (16 bits, mono). Die staat bewust niet in
 git: de repo is openbaar, een bericht aan klanten niet.
 
 ```powershell

@@ -24,6 +24,7 @@ class CallWatch : InCallService() {
         val dialing = DialService.current?.placed == true
         if (!dialing || ours != null || call.details.callDirection != Call.Details.DIRECTION_OUTGOING) return
         ours = call
+        service = this
         call.registerCallback(callback)
         look(call)
     }
@@ -33,14 +34,17 @@ class CallWatch : InCallService() {
         look(call)
         call.unregisterCallback(callback)
         ours = null
+        service = null
     }
+
+    @Suppress("DEPRECATION")
+    private fun useSpeaker() = setAudioRoute(CallAudioState.ROUTE_SPEAKER)
 
     private fun look(call: Call) {
         when (call.details.state) {
             Call.STATE_ACTIVE -> {
                 // Ook met een headset verbonden moet het bericht langs de luidspreker.
-                @Suppress("DEPRECATION")
-                if (DialService.current?.speaker == true) setAudioRoute(CallAudioState.ROUTE_SPEAKER)
+                if (DialService.current?.speaker == true) useSpeaker()
                 DialService.current?.event("answered")
             }
             Call.STATE_DISCONNECTED -> DialService.current?.cause = when (call.details.disconnectCause?.code) {
@@ -56,6 +60,10 @@ class CallWatch : InCallService() {
         /** Het gesprek dat deze app gestart heeft. */
         var ours: Call? = null
             private set
+        private var service: CallWatch? = null
+
+        /** Zet tijdens het gesprek de luidspreker aan. */
+        fun loud() = service?.useSpeaker()
 
         /** Mag de app meekijken? Zo niet, dan begint het bericht na een vaste tijd. */
         fun allowed(context: Context): Boolean {

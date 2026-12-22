@@ -36,6 +36,7 @@ class DialService : Service() {
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private var wakeLock: PowerManager.WakeLock? = null
     private var player: MediaPlayer? = null
+    private var direct: DirectAudio? = null
     private var volumeBefore: Int? = null
 
     /** Er is een oproep gevraagd die nog niet voorbij is. */
@@ -43,7 +44,7 @@ class DialService : Service() {
         private set
     private var offHook = false
 
-    /** Met het bericht: luidspreker aan. Live: gewoon aan het oor. */
+    /** Alleen aan als het bericht langs de luidspreker moet, dus zonder hulpje. */
     var speaker = false
         private set
 
@@ -136,14 +137,14 @@ class DialService : Service() {
         lock.acquire(WAKE_LIMIT)
         if (line == null) line = Line().also { telephony.registerTelephonyCallback(mainExecutor, it) }
         placed = true
-        speaker = withSpeaker
+        speaker = withSpeaker && !DirectAudio.ready()
         offHook = false
         cause = "other"
         try {
             telecom.placeCall(
                 // fromParts maakt van # en * gewone tekens van het nummer.
                 Uri.fromParts("tel", number, null),
-                Bundle().apply { putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, withSpeaker) },
+                Bundle().apply { putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, speaker) },
             )
         } catch (e: RuntimeException) {
             placed = false
@@ -152,6 +153,25 @@ class DialService : Service() {
     }
 
     private fun play() {
+        if (speaker) return playLoud()
+        try {
+            val wave = Wave.read(Core.message(this)!!.use { it.createInputStream().readBytes() })
+            lateinit var mine: DirectAudio
+            mine = DirectAudio(wave) { problem ->
+                handler.post { if (direct === mine) if (problem == null) event("audio_done") else playLoud() }
+            }
+            direct = mine
+            event("playing", "seconds" to wave.seconds)
+        } catch (e: Exception) {
+            playLoud()
+        }
+    }
+
+    /** Zonder hulpje: de microfoon moet het bericht uit de luidspreker opvangen. */
+    private fun playLoud() {
+        stopPlayer()
+        if (!speaker) CallWatch.loud()
+        speaker = true
         volumeBefore = volumeBefore ?: audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         runCatching {
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0)
@@ -178,6 +198,8 @@ class DialService : Service() {
     }
 
     private fun stopPlayer() {
+        direct?.close()
+        direct = null
         player?.release()
         player = null
         volumeBefore?.let { runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) } }

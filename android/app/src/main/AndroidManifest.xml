@@ -15,6 +15,9 @@
     <!-- Nodig om een dienst van het soort phoneCall te mogen starten. -->
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
 
+    <!-- Alleen om binnen de gsm met het hulpje te praten (Injector.kt). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

@@ -34,9 +34,15 @@ import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowMediaPlayer
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** Scherm, dienst en het echte Rust-deel samen, met een nagebootste telefoon. */
 @RunWith(RobolectricTestRunner::class)
@@ -47,12 +53,14 @@ class RondeTest {
     private val telecom = app.getSystemService(TelecomManager::class.java)
     private val telephony = app.getSystemService(TelephonyManager::class.java)
     private var service: ServiceController<DialService>? = null
+    private val noHelper: () -> Connection = { throw IOException("geen hulpje") }
 
     @Before
     fun klaarzetten() {
         shadowOf(app).grantPermissions(*DialService.PERMISSIONS.toTypedArray())
         ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(12_000, 0) }
         seesAnswer(false)
+        DirectAudio.open = noHelper
         Core.send(app, "set_access", "value" to "080012345")
         Core.send(app, "set_code", "value" to "1234#")
     }
@@ -61,6 +69,7 @@ class RondeTest {
     fun opruimen() {
         service?.destroy()
         Core.listener = null
+        DirectAudio.open = noHelper
     }
 
     /** Het recht dat op een echte gsm via adb gegeven wordt. */
@@ -143,6 +152,64 @@ class RondeTest {
         assertEquals(0, state().getJSONArray("numbers").length())
         val result = state().getJSONArray("log").getJSONObject(0).getString("result")
         assertEquals("Bericht volledig afgespeeld", result)
+    }
+
+    /** Het echte hulpje, maar met [heard] in plaats van een telefoongesprek. */
+    private fun startHelper(heard: ByteArrayOutputStream, broken: Boolean = false) {
+        val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
+        thread(isDaemon = true) {
+            while (true) server.accept().use { socket ->
+                Injector.serve(Connection(socket.getInputStream(), socket.getOutputStream(), socket), { true }) {
+                    check(!broken) { "stuk" }
+                    object : Sink {
+                        override fun write(data: ByteArray, count: Int) = heard.write(data, 0, count)
+                        override fun finish() = Unit
+                        override fun close() = Unit
+                    }
+                }
+            }
+        }
+        DirectAudio.open = {
+            val socket = Socket(server.inetAddress, server.localPort)
+            Connection(socket.getInputStream(), socket.getOutputStream(), socket)
+        }
+    }
+
+    /** Belt één nummer tot het bericht begint, en wacht dan op [until]. */
+    private fun callUntil(until: () -> Boolean) {
+        seesAnswer(true)
+        Core.send(app, "add_numbers", "text" to "485111111")
+        DialService.start(app, scheduled = false)
+        runService()
+        line(TelephonyManager.CALL_STATE_OFFHOOK)
+        service!!.get().event("answered")
+        seconds(43)
+        repeat(100) {
+            ShadowLooper.idleMainLooper()
+            if (until()) return
+            Thread.sleep(50)
+        }
+        throw AssertionError("bleef hangen op: ${state().getString("status")}")
+    }
+
+    @Test
+    fun met_het_hulpje_gaat_het_bericht_rechtstreeks_in_het_gesprek() {
+        val heard = ByteArrayOutputStream()
+        startHelper(heard)
+        callUntil { state().getString("status") == "Hangt op" }
+        val extras = shadowOf(telecom).allOutgoingCalls.single().extras
+        assertEquals(false, extras.getBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE))
+        val wave = Wave.read(Core.message(app)!!.use { it.createInputStream().readBytes() })
+        assertTrue("de hele opname kwam aan", wave.pcm.contentEquals(heard.toByteArray()))
+    }
+
+    @Test
+    fun weigert_het_hulpje_dan_speelt_de_luidspreker() {
+        startHelper(ByteArrayOutputStream(), broken = true)
+        callUntil { service!!.get().speaker }
+        assertTrue(state().getString("status").startsWith("Speelt het bericht"))
+        seconds(13)
+        assertEquals("Hangt op", state().getString("status"))
     }
 
     @Test

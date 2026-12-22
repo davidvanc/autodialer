@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private val listen by lazy { findViewById<Button>(R.id.listen) }
     private var preview: MediaPlayer? = null
     private var showing = false
+    private var direct = false
     private var startAfterPermission = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -237,10 +238,16 @@ class MainActivity : Activity() {
 
         text(R.id.status, state.getString("status"))
         text(R.id.problem, state.text("problem").orEmpty())
+        // Tijdens een ronde is het hulpje bezig.
+        if (!running) direct = DirectAudio.ready()
         text(
             R.id.hint,
-            if (CallWatch.allowed(this)) "" else
-                "De app ziet nog niet wanneer er opgenomen wordt. Het bericht start nu na een vaste tijd.",
+            listOfNotNull(
+                "De app ziet nog niet wanneer er opgenomen wordt. Het bericht start nu na een vaste tijd."
+                    .takeUnless { CallWatch.allowed(this) },
+                "Het bericht gaat langs de luidspreker. Een voicemail hoort het dan niet."
+                    .takeIf { playing && !direct },
+            ).joinToString("\n"),
         )
         findViewById<Button>(R.id.start).apply {
             text = if (running) "Stop" else "Start"
