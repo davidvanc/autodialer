@@ -56,10 +56,9 @@ opgenomen wordt, zie hieronder.
   opnemen, want dat doet Android.
   Op een OPPO weigert adb dat recht zolang in de ontwikkelaarsopties **Machtigingscontrole
   uitschakelen** niet aan staat (gezien op een OPPO A6x 5G, Android 16).
-- **Getest** (22-12-2026) op een OPPO A6x 5G met Android 16: een volledige ronde, en het
-  bericht stond op de voicemail. Het hulpje viel daarbij na 0,3 seconden weg, waarna de
-  luidspreker het overnam. Sindsdien probeert het meer wegen; dat is nog niet in een echt
-  gesprek getest. Op een Galaxy Z Flip met Android 17 start het hulpje niet.
+- **Getest** (22-12-2026) op een OPPO A6x 5G met Android 16: volledige rondes, met het bericht
+  rechtstreeks in het gesprek. Op een Galaxy Z Flip met Android 17 start het hulpje, maar daar
+  is nog geen ronde mee gebeld.
 - In "Gebeld" staat langs welke weg het bericht ging. Wat het hulpje deed, staat op de gsm in
   `/data/local/tmp/autodialer_hulpje.log`.
 - Voor reclame met een belautomaat is in België vooraf toestemming van de ontvanger nodig
